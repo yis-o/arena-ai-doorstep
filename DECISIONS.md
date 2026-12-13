@@ -8,8 +8,15 @@ One line each. This is the state of the idea, not the technical detail.
 3. **The agent's own cloud workspace is just a cache.** Nothing important lives there. Your disk is the workspace.
 4. **The interface is one window:** your files on the left, chat in the middle, Arena's panel on the right.
 5. **The left panel takes the hamburger sidebar's place,** because it's collapsible and nothing breaks.
-6. **You only ever grant folders, never the whole PC.** The agent sees a folder called `@site`; it never sees
-   `C:\Users\...`.
+6. **Two dials, not one.**
+   - *Looking:* the agent can browse the whole PC (read-only), so it can find things — downloads, configs,
+     whatever you point it at. One switch.
+   - *Changing:* moving, deleting, writing, running — only inside the folder you granted, unless you click to
+     allow a specific action elsewhere.
+   - A short "ask me first" list for sensitive places (browser data, `.ssh`, wallets, password managers).
+   - It runs as you, so Windows keeps it out of other accounts and system files for free.
+   - Consequence: "it can't see my PC" is no longer the safety net. The **log** is — a receipt of folders
+     visited is shown every turn. Anything it reads does go to the AI provider.
 7. **Running things needs your click.** Before any command runs, you see the exact text and press Run.
 8. **Undo exists.** A copy is saved before changes, so "put it back" is one button.
 
