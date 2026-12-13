@@ -35,7 +35,12 @@ check('the caret is collapsed to the end of the editor instead',
 check('whether ProseMirror was reachable is recorded', /lastPm = /.test(chat));
 check('it is reported at the moment of pressing', /pm: lastPm/.test(chat));
 check('the text is confirmed present before pressing', /heldBefore: heldBefore/.test(chat));
-check('the buttons at that exact moment are recorded', /buttons: atPress/.test(chat));
+/* 0.8.7: the press record said buttons: [] on every successful send, because it
+ * used a different lookup from the one that actually clicked. Report the button
+ * that was pressed. */
+check('the button that was pressed is recorded', /buttons: atPress/.test(chat));
+check('it is the one the click itself found', /var clicked = sendButton\(el\);/.test(chat));
+check('the stale second lookup is gone', !/function buttonsNear/.test(chat));
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\npaste vs send ok');

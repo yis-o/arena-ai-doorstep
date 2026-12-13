@@ -469,7 +469,16 @@
       note('insert', { via: typed.via, chars: typed.chars, result: 'held' });
 
       var heldBefore = composerStillHolds(el, text);
-      var atPress = buttonsNear(el);
+      // Same lookup the click itself uses, so the report describes the button
+      // that was pressed rather than a different search's empty answer.
+      var clicked = sendButton(el);
+      var atPress = clicked ? [{
+        label: 'send', box: (function () {
+          try { var r = clicked.el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }
+          catch (e) { return null; }
+        })(),
+        disabled: !!clicked.disabled
+      }] : [];
       var sent = pressEnter();
       note('press', {
         via: sent.via, heldBefore: heldBefore, pm: lastPm,
@@ -504,31 +513,6 @@
         setTimeout(verify, SEND_VERIFY_STEP);
       })();
     });
-  }
-
-  /* What is actually clickable around the composer at the exact moment there is
-   * text in it. Every send question so far was asked of a snapshot taken later,
-   * when the box was empty again — which is why the answer kept being "no
-   * button". */
-  function buttonsNear(el) {
-    try {
-      var scope = composerScope(el);
-      var btns = scope.querySelectorAll('button');
-      var out = [];
-      for (var i = 0; i < btns.length && i < 8; i++) {
-        var b = btns[i];
-        var label = ((b.getAttribute('aria-label') || '') + '|' +
-                     (b.title || '') + '|' +
-                     (b.innerText || '').trim()).replace(/\s+/g, ' ');
-        out.push({
-          label: label.slice(0, 40),
-          type: b.getAttribute('type'),
-          disabled: !!b.disabled,
-          aria: b.getAttribute('aria-disabled')
-        });
-      }
-      return out;
-    } catch (e) { return null; }
   }
 
   function userTurnCount() {
