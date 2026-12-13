@@ -180,6 +180,15 @@
   var reported = new Map();      // node -> text last reported
   var stats = { polls: 0, candidates: 0, reports: 0, lastDesc: '', lastAt: 0 };
   var settle = { node: null, text: '', since: 0 };
+  var events = [];               // ring buffer of what detection actually saw
+  var lastDesc = '';
+
+  function note(kind, extra) {
+    var e = { t: new Date().toISOString().slice(11, 19), kind: kind };
+    for (var k in extra) if (extra.hasOwnProperty(k)) e[k] = extra[k];
+    events.push(e);
+    if (events.length > 30) events.shift();
+  }
 
   function autoTick() {
     if (!armed || !auto) return;
@@ -191,6 +200,12 @@
 
     stats.candidates++;
     stats.lastDesc = found.desc;
+
+    // Log only when the candidate itself changes: keeps the buffer readable.
+    if (found.desc !== lastDesc) {
+      lastDesc = found.desc;
+      note('candidate', { desc: found.desc, chars: found.chars, role: found.role });
+    }
 
     var node = found.el;
     var text = found.text;
@@ -211,6 +226,7 @@
     if (reported.get(node) === text) return;
 
     reported.set(node, text);
+    note('report', { chars: text.length, starts: text.slice(0, 40) });
     stats.reports++;
     stats.lastAt = Date.now();
 
@@ -255,7 +271,7 @@
         settleFor: settle.since ? Math.round((Date.now() - settle.since)) : null
       };
     },
-    arm: function () { armed = true; log('armed'); return true; },
+    arm: function () { armed = true; note('armed'); log('armed'); return true; },
     disarm: function () {
       armed = false;
       if (timer) clearInterval(timer);
@@ -264,6 +280,7 @@
       return true;
     },
     isArmed: function () { return armed; },
+    events: function () { return events.slice(); },
     tracking: function () {
       return { candidates: stats.candidates, reports: stats.reports, desc: stats.lastDesc };
     },

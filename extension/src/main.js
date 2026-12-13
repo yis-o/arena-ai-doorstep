@@ -438,6 +438,70 @@
     chatRows.appendChild(statsBox);
     chatRows.appendChild(reportBox);
 
+    /* One button that produces everything needed to debug a report:
+     * measurements, counters, the recent event log, and a description of every
+     * candidate on the page. No shortcuts to learn. */
+    function buildReport() {
+      var m = window.DoorstepMeasure.measure();
+      var st = window.DoorstepChat.stats();
+      var ev = window.DoorstepChat.events();
+
+      // Every element that looked like a message, with why it was accepted or not.
+      var cands = [];
+      try {
+        var nodes = document.querySelectorAll(
+          '.prose, [class*="prose"], [class*="markdown"], [data-message-author-role], [data-role], article');
+        for (var i = 0; i < nodes.length && cands.length < 25; i++) {
+          var el = nodes[i];
+          var text = (el.innerText || '').trim();
+          if (!text) continue;
+          cands.push({
+            desc: window.DoorstepMeasure.describe(el),
+            chars: text.length,
+            role: window.DoorstepMeasure.roleOf(el),
+            chrome: window.DoorstepMeasure.isChrome(el),
+            label: window.DoorstepMeasure.looksLikeLabel(text),
+            score: window.DoorstepMeasure.replyScore(el, window.DoorstepMeasure.roleOf(el)),
+            starts: text.slice(0, 50)
+          });
+        }
+      } catch (e) { /* reporting must never throw */ }
+
+      return {
+        version: (chrome.runtime && chrome.runtime.getManifest)
+          ? chrome.runtime.getManifest().version : '?',
+        url: location.href,
+        when: new Date().toISOString(),
+        page: {
+          header: m.headerDesc + ' ' + m.headerH + 'px',
+          sidebar: m.sidebarDesc + ' ' + m.sidebarW + 'px' +
+                   (m.sidebarExpanded ? ' (expanded)' : ' (collapsed)'),
+          toggle: m.toggleDesc,
+          composer: m.composerInfo,
+          theme: window.DoorstepTheme.palette(),
+          viewport: m.viewport
+        },
+        panel: { mode: state.mode, hidden: state.hidden, nudge: state.nudge },
+        detection: { chosen: m.lastReply ? { desc: m.lastReply.desc, chars: m.lastReply.chars } : null, stats: st, events: ev },
+        candidates: cands
+      };
+    }
+
+    var copyBtn = document.createElement('button');
+    copyBtn.className = 'btn';
+    copyBtn.textContent = 'Copy report';
+    copyBtn.style.fontSize = '10.5px';
+    copyBtn.style.padding = '3px 9px';
+    copyBtn.addEventListener('click', function () {
+      var text = JSON.stringify(buildReport(), null, 2);
+      var done = function () { copyBtn.textContent = 'Copied ✓'; setTimeout(function () { copyBtn.textContent = 'Copy report'; }, 1500); };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(done, function () { console.log(text); done(); });
+      } else { console.log(text); done(); }
+      console.log('[doorstep] report:', text);
+    });
+    root.getElementById('dzChat').appendChild(copyBtn);
+
     function paintStats() {
       var st = window.DoorstepChat.stats();
       var rows = [
@@ -558,6 +622,7 @@
       },
       panel: function () { return root; },
       chat: function () { return window.DoorstepChat.probe(); },
+      report: function () { return buildReport(); },
       arm: function () { return window.DoorstepChat.arm(); },
       disarm: function () { return window.DoorstepChat.disarm(); }
     };

@@ -83,6 +83,21 @@ that is a real finding, not a bug to hide.
 - No daemon, so nothing on the panel reflects your real machine.
 - Our panel ends up *behind* Arena's sidebar when it opens — deliberate, see above.
 
+## Reporting a problem (one click)
+
+Something looks wrong? **Click `Copy report`** at the bottom of the chat-adapter section, then paste it here.
+
+The report contains everything needed to diagnose it without a second round trip:
+
+- extension version, URL, timestamp, viewport
+- measured header / sidebar / toggle / composer / theme
+- which reply element was chosen, and its length
+- detection counters (`found`, `reported`, last report time)
+- the last 30 detection events
+- **every candidate element with its score and why** — chrome, label-shaped, role, and the first 50 characters
+
+No console, no shortcuts, no instructions to remember.
+
 ## Troubleshooting
 
 **No panel.** Check `chrome://extensions` for an error card. Then confirm the URL starts with `https://arena.ai/`.
