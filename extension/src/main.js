@@ -31,6 +31,19 @@
     var host = mounted.host;
 
     var frame = root.getElementById('dzFrame');
+    var themeKey = null;
+
+    // Sample the page once and on demand, and repaint when it changes.
+    function refreshTheme() {
+      var p = window.DoorstepTheme.palette();
+      var key = [p.bg, p.text, p.scheme].join('|');
+      if (key === themeKey) return p;
+      themeKey = key;
+      // The live container is the shadow root's first element (holds style + nodes).
+      var live = root.querySelector('style').parentNode;
+      window.DoorstepPanel.applyPalette(live, p);
+      return p;
+    }
     var card = root.getElementById('dzCard');
     var pill = root.getElementById('dzPill');
     var pillText = root.getElementById('dzPillText');
@@ -68,6 +81,7 @@
     /* ---------- positioning ---------- */
 
     function apply() {
+      refreshTheme();
       var m = window.DoorstepMeasure.measure();
 
       // Width: remembered, but never wider than a comfortable share of the window.
@@ -106,6 +120,12 @@
         row('panel', 'left ' + left + 'px, width ' + w + 'px, top ' + m.headerH + 'px'),
         row('nudge', state.nudge + 'px &nbsp;<span style="color:#62626b">Alt+Shift+← / →</span>'),
         row('viewport', m.viewport[0] + ' × ' + m.viewport[1]),
+        row('theme', (function () {
+          var p = window.DoorstepTheme.palette();
+          return p.scheme + ' · canvas ' + p.bg + ' · text ' + p.text +
+                 '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + p.bg +
+                 ';margin-left:6px;vertical-align:middle"></span>';
+        })()),
         row('attached', document.getElementById('doorstep-host') ? 'yes' : 'NO — re-attach failed'),
         '</table>',
         '<h4 style="margin-top:10px">toggle with Alt+Shift+D · debug with Alt+Shift+X</h4>'

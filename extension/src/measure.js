@@ -106,3 +106,95 @@
 
   global.DoorstepMeasure = { measure: measure, describe: describe };
 })(window);
+
+/* ------------------------------------------------------------------ *
+ * Theme sampling
+ *
+ * Hard-coding colours means being wrong the moment Arena changes theme,
+ * or the user runs light mode. So we sample the page's own canvas and
+ * text colour and derive everything else from them.
+ * ------------------------------------------------------------------ */
+(function (global) {
+  'use strict';
+
+  function parse(c) {
+    if (!c) return null;
+    var m = c.match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    var p = m[1].split(',').map(function (x) { return parseFloat(x.trim()); });
+    if (p.length < 3) return null;
+    var a = p.length > 3 ? p[3] : 1;
+    if (a === 0) return null;                       // transparent is not a colour
+    return { r: p[0], g: p[1], b: p[2] };
+  }
+
+  function str(c) {
+    return 'rgb(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ')';
+  }
+
+  function mix(a, b, t) {
+    return {
+      r: a.r + (b.r - a.r) * t,
+      g: a.g + (b.g - a.g) * t,
+      b: a.b + (b.b - a.b) * t
+    };
+  }
+
+  function lum(c) {
+    return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
+  }
+
+  function canvasColor() {
+    var order = [document.body, document.documentElement];
+    for (var i = 0; i < order.length; i++) {
+      var c = parse(getComputedStyle(order[i]).backgroundColor);
+      if (c) return c;
+    }
+    // Nothing on body/html: take the largest visible child's background.
+    var best = null, area = 0;
+    var kids = document.body ? document.body.querySelectorAll('div, main, section') : [];
+    for (var j = 0; j < kids.length && j < 200; j++) {
+      var el = kids[j];
+      var r = el.getBoundingClientRect();
+      var a = r.width * r.height;
+      if (a <= area) continue;
+      var col = parse(getComputedStyle(el).backgroundColor);
+      if (!col) continue;
+      area = a; best = col;
+    }
+    return best || { r: 24, g: 24, b: 26 };
+  }
+
+  function textColor() {
+    var c = parse(getComputedStyle(document.body).color);
+    if (c && lum(c) > 0.05) return c;
+    return { r: 231, g: 231, b: 234 };
+  }
+
+  /* Returns a full palette derived from the page, ready to be applied as CSS
+   * custom properties on the panel. */
+  function palette() {
+    var bg = canvasColor();
+    var light = lum(bg) > 0.5;
+    var ink = light ? { r: 24, g: 24, b: 24 } : { r: 255, g: 255, b: 255 };
+    var fg = textColor();
+    if (light && lum(fg) > 0.7) fg = ink;
+
+    return {
+      bg: str(bg),
+      raise: str(mix(bg, ink, light ? 0.05 : 0.045)),
+      raise2: str(mix(bg, ink, light ? 0.09 : 0.075)),
+      line: str(mix(bg, ink, light ? 0.12 : 0.10)),
+      text: str(fg),
+      dim: str(mix(fg, bg, 0.42)),
+      faint: str(mix(fg, bg, 0.62)),
+      // Accents, mildly tuned for the sampled background.
+      green: light ? 'rgb(22,128,84)' : 'rgb(74,199,141)',
+      amber: light ? 'rgb(154,96,10)' : 'rgb(224,163,62)',
+      orange: light ? 'rgb(176,94,26)' : 'rgb(224,139,62)',
+      scheme: light ? 'light' : 'dark'
+    };
+  }
+
+  global.DoorstepTheme = { palette: palette };
+})(window);
