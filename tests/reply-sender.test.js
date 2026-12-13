@@ -45,11 +45,11 @@ const feedback = el('feedback-prompt', {x:400,y:500,width:400,height:30,right:80
 feedback.innerText = 'Did the agent do a good job?';
 check('feedback prompt is chrome', M.isChrome(feedback));
 
-/* ---- automation: identity, not text ---- */
+/* ---- automation lives in auto-detect.test.js; here we only assert the guards ---- */
 const chat = fs.readFileSync('extension/src/chat.js','utf8');
-check('dedupe keys on the node', /var sameNode = found\.el === lastId;/.test(chat));
-check('a new node is always reported', /if \(!sameNode\) \{[\s\S]{0,220}onReply\(/.test(chat));
-check('reset clears node identity', /reset: function \(\) \{ lastHandled = ''; lastId = null;/.test(chat));
+check('auto is off by default', /var auto = false;/.test(chat));
+check('auto tick stops when disarmed', /if \(!armed \|\| !auto\) return;/.test(chat));
+check('reports are keyed per node and text', /reported\.get\(node\) === text/.test(chat));
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\nsender + automation rules ok');
