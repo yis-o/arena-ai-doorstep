@@ -180,7 +180,7 @@
    * screenshot unless the extension says what it saw. */
   var reported = new Map();      // node -> text last reported
   var stats = { polls: 0, candidates: 0, reports: 0, lastDesc: '', lastAt: 0 };
-  var settle = { node: null, text: '', since: 0 };
+  var settle = { node: null, text: '', since: 0, first: 0 };
   var events = [];               // ring buffer of what detection actually saw
   var lastDesc = '';
 
@@ -211,8 +211,14 @@
     var node = found.el;
     var text = found.text;
 
-    // New node, or same node with different text → (re)start the settle clock.
+    // New text → restart the QUIET clock. Keep a separate FIRST-SEEN clock:
+    // a streamed answer changes every few hundred ms, so measuring age from
+    // the last change only ever produced ~750 ms and blocked every reply.
     if (settle.node !== node || settle.text !== text) {
+      // RESTART first only when the message NODE changes. Text inside one node
+      // changes with every streamed chunk — treating that as "new" is exactly
+      // the bug that reset the age clock and blocked every reply.
+      if (settle.node !== node || !settle.first) settle.first = Date.now();
       settle.node = node;
       settle.text = text;
       settle.since = Date.now();
@@ -229,7 +235,7 @@
     /* A real answer streams. Text that appeared and was already finished is a
      * prompt, a reasoning flash, or a re-render — not a reply. This is what
      * stops a 54-character prompt being handed on as an answer. */
-    var lifetime = Date.now() - settle.since;
+    var lifetime = Date.now() - (settle.first || settle.since);
     if (lifetime < MIN_STABLE_MS) {
       reported.set(node, text);
       note('skip', { why: 'too fast to be a reply', chars: text.length, ms: lifetime });

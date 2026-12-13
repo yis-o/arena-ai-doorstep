@@ -504,9 +504,20 @@
 
     function paintStats() {
       var st = window.DoorstepChat.stats();
+      var ev = window.DoorstepChat.events();
+      var lastSkip = null;
+      for (var i = ev.length - 1; i >= 0; i--) {
+        if (ev[i].kind === 'skip' || ev[i].kind === 'report') { lastSkip = ev[i]; break; }
+      }
       var rows = [
         ['seen', st.candidates + ' found · ' + st.reports + ' reported' +
                  (st.sinceLastReport !== null ? ' · ' + st.sinceLastReport + 's ago' : '')],
+        ['last', lastSkip
+          ? (lastSkip.kind === 'report'
+              ? 'reported'
+              : 'skipped · ' + lastSkip.why + (lastSkip.ms ? ' · ' + lastSkip.ms + 'ms' : ''))
+          : 'nothing yet',
+         lastSkip && lastSkip.kind === 'report' ? 'ok' : ''],
         ['mode', st.armed ? (st.auto ? 'armed · auto' : 'armed · manual') : 'off',
          st.armed ? 'bad' : 'ok']
       ];
