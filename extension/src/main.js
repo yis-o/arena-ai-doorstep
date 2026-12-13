@@ -51,7 +51,7 @@
     var visited = root.getElementById('dzVisited');
     var dbg = root.getElementById('dzDbg');
 
-    var state = { hidden: false, width: 260, debug: false, ready: false, nudge: 0 };
+    var state = { hidden: false, width: 260, debug: false, ready: false, nudge: 0, forced: false };
 
     /* ---------- persistence (nudge survives reloads) ---------- */
 
@@ -99,10 +99,22 @@
       var left = Math.max(0, m.sidebarW + state.nudge);
       frame.style.left = left + 'px';
 
-      state.hidden = m.sidebarExpanded;
-      frame.classList.toggle('hidden', state.hidden);
-      host.classList.toggle('show-pill', state.hidden);
-      syncPill(state.hidden);
+      // Yield to Arena's sidebar UNLESS the user has explicitly pulled the
+      // panel up. Without this flag the next mutation would immediately undo
+      // the click — the panel would flash and vanish, looking broken.
+      var shouldYield = m.sidebarExpanded && !state.forced;
+
+      if (state.forced && m.sidebarExpanded) {
+        // Pulled up over an open sidebar: sit just right of it, as an overlay.
+        frame.style.left = Math.max(m.sidebarW + 8, 12) + 'px';
+      }
+
+      state.hidden = shouldYield;
+      host.classList.toggle('forced', state.forced);
+      frame.classList.toggle('pulled', state.forced);
+      frame.classList.toggle('hidden', shouldYield);
+      host.classList.toggle('show-pill', shouldYield);
+      syncPill(shouldYield);
 
       // The pill must not hide behind Arena's own chrome. If its sidebar is
       // open, sit to the right of it; otherwise a small offset from the edge.
@@ -133,6 +145,9 @@
                  '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + p.bg +
                  ';margin-left:6px;vertical-align:middle"></span>';
         })()),
+        row('override', state.forced
+          ? '<span class="bad">pulled up by user</span>'
+          : '<span class="ok">auto (yields to sidebar)</span>'),
         row('pill at', 'left ' + pill.style.left + ' · bottom 12px'),
         row('pill', (function () {
           var shown = pill && getComputedStyle(pill).display !== 'none';
@@ -191,12 +206,18 @@
     });
 
     pill.addEventListener('click', function () {
-      // The pill is the escape hatch: it opens the panel even while hidden,
-      // including over an expanded Arena sidebar.
-      state.hidden = false;
-      frame.classList.remove('hidden');
-      host.classList.remove('show-pill');
-      syncPill(false);
+      // The pill is the escape hatch: pull the panel up over Arena's sidebar.
+      state.forced = true;
+      apply();
+      // Bring the pending request into view rather than making the user hunt.
+      if (card && !card.hidden) {
+        try { card.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      }
+    });
+
+    root.getElementById('dzClose').addEventListener('click', function () {
+      state.forced = false;
+      apply();
     });
 
     root.getElementById('dzDbgClose').addEventListener('click', function () {
@@ -208,7 +229,10 @@
       if (!e.altKey || !e.shiftKey) return;
       if (e.key === 'D' || e.key === 'd') {
         e.preventDefault();
+        // Toggle, and drop any manual override so auto-yield resumes.
+        state.forced = false;
         hide(!state.hidden);
+        apply();
       } else if (e.key === 'X' || e.key === 'x') {
         e.preventDefault();
         state.debug = !state.debug;
@@ -257,6 +281,8 @@
         console.log(text);
         return 'copied';
       },
+      show: function () { state.forced = true; apply(); return 'pulled up'; },
+      release: function () { state.forced = false; apply(); return 'auto'; },
       nudge: function (px) { state.nudge = Number(px) || 0; save(); apply(); return state.nudge; },
       debug: function (on) {
         state.debug = on !== false;
