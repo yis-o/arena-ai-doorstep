@@ -80,7 +80,21 @@ assets/                mockups and reference screenshots
 | Step 3b — the local daemon | ⬜ next |
 | Naming | 🟡 "Doorstep" is a working name |
 
-### Step 3a complete — the round trip works (v0.8.2)
+### Step 3a is not complete
+
+v0.8.2 reported `SENT · emptied: true · ms: 50`. It was wrong. The user sent that
+message himself, with extra words typed around the pasted text, and the transcript
+contains no 57-character turn — only his 129-character one.
+
+The fault: an empty composer was treated as proof of a send. It is not, because
+the composer empties for two opposite reasons — the message was submitted, or
+ProseMirror discarded text that was written behind its back. Reading an empty box
+cannot tell you which.
+
+v0.8.4 requires a NEW user turn matching our text. Anything less is reported as
+`COMPOSER_CLEARED_UNPROVEN` and retried.
+
+## (v0.8.2, retracted)
 
 ```
 22:37:55  insert      via execCommand  chars 57

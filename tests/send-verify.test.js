@@ -23,11 +23,14 @@ check('a disabled send button is detected',
       /disabled: disabled \}/.test(chat));
 check('disabled means it did not send', /reason: 'SEND_DISABLED'/.test(chat));
 check('the button is clicked in preference to a keystroke', /btn\.el\.click\(\);/.test(chat));
-check('success requires the composer to be empty',
-      /reason: 'STILL_IN_COMPOSER'/.test(chat) && /if \(composerEmpty\(\) \|\| newUserTurnSince/.test(chat));
+/* Superseded in 0.8.4: an empty composer is not proof — ProseMirror empties it
+ * both when the message is submitted and when it discards text it never knew
+ * about. The proof is a new user turn. See send-proof.test.js. */
+check('an empty composer is not accepted as success',
+      /COMPOSER_CLEARED_UNPROVEN/.test(chat) && /if \(turn\) \{/.test(chat));
 check('the verification is recorded as an event',
-      /note\('send', \{ via: sent\.via, emptied: true, ms: waited \}\)/.test(chat) &&
-      /note\('send', \{ via: sent\.via, emptied: false, ms: waited \}\)/.test(chat));
+      /note\('send', \{ via: sent\.via, confirmed: 'user turn', ms: waited \}\)/.test(chat) &&
+      /note\('send', \{\s*$/m.test(chat));
 check('the public send wraps sendNow, so there is one implementation',
       /send: function \(text, onDone\) \{ sendNow\(text, onDone/.test(chat));
 check('the old fire-and-forget send is gone', !/note: sent \? 'enter dispatched'/.test(chat));

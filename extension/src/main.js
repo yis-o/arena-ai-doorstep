@@ -406,10 +406,16 @@
         followBtn.textContent = 'Follow-up: one';
         followNote.style.display = 'block';
         if (res.ok) {
-          followNote.textContent = 'Sent once. Waiting for the next reply.';
+          followNote.textContent = 'Sent — confirmed by a new message in the transcript. Waiting for the reply.';
         } else if (res.retrying) {
           followNote.textContent = 'Arena is not accepting the message yet (' +
             res.reason + '). Retrying — dismiss the feedback card if it is up.';
+        } else if (res.reason === 'COMPOSER_CLEARED_UNPROVEN') {
+          followNote.textContent = 'The composer emptied but no message appeared — ' +
+            'that is not a send. Retrying with the send button.';
+        } else if (res.reason === 'TEXT_REJECTED') {
+          followNote.textContent = 'The editor discarded the text (it renders it but ' +
+            'does not keep it). Not a send.';
         } else {
           followNote.textContent = 'Could not send: ' + res.reason;
         }

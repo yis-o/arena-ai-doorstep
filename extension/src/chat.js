@@ -274,6 +274,10 @@
     if (!el) return { ok: false, reason: 'NO_COMPOSER' };
     var mark = userTurnCount();
 
+    /* Prefer a real button. Enter has been seen to empty the editor without
+     * submitting anything, and an emptied editor is indistinguishable from a
+     * sent message unless a turn appears — which is exactly the trap that made
+     * v0.8.2 claim a send that never happened. */
     var btn = sendButton(el);
     if (btn && btn.disabled) {
       // Arena greys out Send while it thinks the message cannot go.
@@ -281,6 +285,12 @@
       return { ok: false, reason: 'SEND_DISABLED' };
     }
     if (btn) {
+      /* A disabled attribute is not the only way Arena refuses: the Model button
+       * carries aria-disabled instead. Check both before trusting a click. */
+      if (btn.el.getAttribute && btn.el.getAttribute('aria-disabled') === 'true') {
+        note('send', { result: 'send button aria-disabled' });
+        return { ok: false, reason: 'SEND_DISABLED' };
+      }
       btn.el.click();
       return { ok: true, via: 'button', mark: mark };
     }
@@ -341,32 +351,114 @@
    * v0.7.6 checked the composer on the very next line. Sending is a React round
    * trip; the DOM is not updated yet, so that check could only ever fail (or,
    * worse, pass for the wrong reason). Poll for up to a second. */
-  var SEND_VERIFY_MS = 1000;
-  var SEND_VERIFY_STEP = 50;
+  var SEND_VERIFY_MS = 1200;
+  var SEND_VERIFY_STEP = 60;
+  var TYPE_SETTLE_MS = 1200;
 
-  function sendNow(text, onDone) {
-    var typed = typeIntoComposer(text);
-    if (!typed.ok) { onDone({ ok: false, reason: typed.reason || 'INSERT_FAILED' }); return; }
-    note('insert', { via: typed.via, chars: typed.chars });
+  /* Did the text actually survive in the editor?
+   *
+   * v0.8.2 "verified" a send by watching the composer become EMPTY. The user
+   * sent the message himself, with extra words typed on. So empty meant
+   * "ProseMirror threw the text away", not "the message was sent". Reading an
+   * empty box tells you nothing about where the text went.
+   *
+   * There is exactly one honest proof: a NEW user turn whose text is ours.
+   */
+  function norm(t) {
+    return String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
 
-    var sent = pressEnter();
-    if (!sent.ok) { onDone({ ok: false, reason: sent.reason }); return; }
+  function ourTextIn(turnText, mine) {
+    var a = norm(turnText), b = norm(mine);
+    if (!b) return false;
+    if (a === b) return true;
+    if (a.indexOf(b) !== -1) return true;          // user typed around it
+    var head = b.slice(0, Math.min(40, b.length));
+    return head.length >= 12 && a.indexOf(head) !== -1;
+  }
 
+  function matchNewUserTurn(mark, text) {
+    if (mark === null || mark === undefined) return null;
+    try {
+      var turns = document.querySelectorAll('[data-agent-transcript-message]');
+      var seen = 0;
+      var ours = false;
+      for (var i = 0; i < turns.length; i++) {
+        var t = turns[i];
+        if (!t.querySelector(USER_TURN)) continue;
+        seen++;
+        if (seen <= mark) continue;                // predates the send
+        if (ourTextIn(t.innerText || '', text)) return t;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /* The editor has to still be holding what we put in it after the page has had
+   * time to re-render. If it does not, the text was written behind ProseMirror's
+   * back and got discarded — typing "succeeded" and produced nothing. */
+  function insertSurvives(el, text, cb) {
+    var want = norm(text).slice(0, 40);
     var waited = 0;
-    (function verify() {
-      if (composerEmpty() || newUserTurnSince(sent.mark)) {
-        note('send', { via: sent.via, emptied: true, ms: waited });
-        onDone({ ok: true, via: sent.via });
+    (function check() {
+      var got = norm(el.innerText || '');
+      if (want && got.indexOf(want) === -1) {
+        cb({ ok: false, reason: 'TEXT_REJECTED' });
         return;
       }
       waited += SEND_VERIFY_STEP;
-      if (waited >= SEND_VERIFY_MS) {
-        note('send', { via: sent.via, emptied: false, ms: waited });
-        onDone({ ok: false, reason: 'STILL_IN_COMPOSER', via: sent.via });
+      if (waited >= TYPE_SETTLE_MS) { cb({ ok: true }); return; }
+      setTimeout(check, SEND_VERIFY_STEP);
+    })();
+  }
+
+  function sendNow(text, onDone) {
+    var m = global.DoorstepMeasure.measure();
+    var el = m.composerEl;
+    var mark = userTurnCount();
+
+    var typed = typeIntoComposer(text);
+    if (!typed.ok) { onDone({ ok: false, reason: typed.reason || 'INSERT_FAILED' }); return; }
+
+    /* Make sure the page kept it before pressing anything. */
+    insertSurvives(el, text, function (held) {
+      if (!held.ok) {
+        note('insert', { via: typed.via, chars: typed.chars, result: held.reason });
+        onDone({ ok: false, reason: held.reason });
         return;
       }
-      setTimeout(verify, SEND_VERIFY_STEP);
-    })();
+      note('insert', { via: typed.via, chars: typed.chars, result: 'held' });
+
+      var sent = pressEnter();
+      if (!sent.ok) { onDone({ ok: false, reason: sent.reason }); return; }
+
+      var waited = 0;
+      (function verify() {
+        /* A new user turn carrying our text is proof. An empty composer is only
+         * reported — it is not accepted as success on its own. */
+        var turn = matchNewUserTurn(sent.mark, text);
+        if (turn) {
+          note('send', { via: sent.via, confirmed: 'user turn', ms: waited });
+          onDone({ ok: true, via: sent.via, confirmed: 'turn' });
+          return;
+        }
+        waited += SEND_VERIFY_STEP;
+        if (waited >= SEND_VERIFY_MS) {
+          var empty = composerEmpty();
+          note('send', {
+            via: sent.via, confirmed: null, emptied: empty, ms: waited,
+            result: empty ? 'COMPOSER_CLEARED_UNPROVEN' : 'STILL_IN_COMPOSER'
+          });
+          onDone({
+            ok: false,
+            reason: empty ? 'COMPOSER_CLEARED_UNPROVEN' : 'STILL_IN_COMPOSER',
+            via: sent.via
+          });
+          return;
+        }
+        setTimeout(verify, SEND_VERIFY_STEP);
+      })();
+    });
   }
 
   function userTurnCount() {
@@ -571,7 +663,11 @@
       /* Arena's feedback card can disable Send, or the send can bounce because
        * the editor is not ready. Either way the message is still in the
        * composer, so requeue it and try again instead of losing it. */
-      if (!res.ok && (res.reason === 'SEND_DISABLED' || res.reason === 'STILL_IN_COMPOSER')) {
+      var retryable = res.reason === 'SEND_DISABLED' ||
+                      res.reason === 'STILL_IN_COMPOSER' ||
+                      res.reason === 'COMPOSER_CLEARED_UNPROVEN' ||
+                      res.reason === 'TEXT_REJECTED';
+      if (!res.ok && retryable) {
         clearComposer();
         follow.tries++;
         follow.reason = 'WAITING_TO_SEND';
