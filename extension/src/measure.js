@@ -279,15 +279,28 @@
   /* Read a turn's text, skipping accordion subtrees (reasoning, tool rows).
    * Deliberately not innerText: this must not depend on layout or on the
    * element being attached, and it has to be testable outside a browser. */
-  function textOf(node, skipAccordions) {
+  /* UI never renders the answer inside a <button>. Status rows — "Thought for
+   * 2 seconds", "Ran commands 1", "Searching the web", whatever a future
+   * release renames them to — are all buttons or accordion headers. Skipping
+   * those STRUCTURALLY is what makes this robust; matching their wording is
+   * only a second net, because wording changes and translations change it. */
+  var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, SVG: 1, BUTTON: 1 };
+
+  function textOf(node, skipChrome) {
     if (node.nodeType === 3) return node.nodeValue || '';
     if (node.nodeType !== 1) return '';
     var tag = node.tagName;
-    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG') return '';
-    if (skipAccordions && node.hasAttribute && node.hasAttribute('data-state')) return '';
+    if (SKIP_TAGS[tag]) return '';
+    if (skipChrome && node.hasAttribute) {
+      if (node.hasAttribute('data-state')) return '';            // accordions
+      if (node.hasAttribute('data-user-message-action')) return '';  // copy buttons
+      if (node.hasAttribute('data-slot')) return '';             // tooltip triggers
+      if (node.getAttribute('role') === 'status') return '';
+      if (node.getAttribute('aria-hidden') === 'true') return '';
+    }
     var inner = '';
     for (var i = 0; i < node.childNodes.length; i++) {
-      inner += textOf(node.childNodes[i], skipAccordions);
+      inner += textOf(node.childNodes[i], skipChrome);
     }
     return /^(P|DIV|LI|BR|PRE|H[1-6]|BLOCKQUOTE|TR)$/.test(tag) ? '\n' + inner + '\n' : inner;
   }
@@ -299,6 +312,11 @@
    *
    * Reported: 4 of 7 reports were these rows, and the real 2725-character
    * answer arrived with "Searched the web" glued to the front of it.
+   *
+   * SECOND NET ONLY. The primary defence is structural (buttons and
+   * accordions are skipped in textOf/answerText), because this list will
+   * drift: Arena will rename or translate these, and a word list cannot
+   * follow. Keep it small and treat every addition as a symptom, not a fix.
    */
   var STATUS_LINE = /^(thought for (?:\d+|a|an) seconds?|thinking(?:\.\.\.)?|ran commands?|running commands?|searching the web|searched the web|opened? (?:file|page)|read (?:file|page)|wrote (?:file|page)|saved (?:file|page)|used? (?:the )?tool:.*|tool call)$/i;
 
@@ -340,6 +358,47 @@
     return null;
   }
 
+  /* The answer lives in prose containers. Reasoning prose is inside an
+   * accordion and is already skipped; status labels are inside buttons and are
+   * skipped too. Taking the outermost surviving prose blocks — rather than the
+   * whole turn's text — means a rename or a new status row cannot leak in. */
+  function answerText(turn) {
+    var blocks = turn.querySelectorAll ? turn.querySelectorAll('.prose, [class*="prose"], [data-code-block]') : [];
+    if (!blocks.length) return textOf(turn, true);       // fallback: whole turn
+
+    var usable = [];
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      var blocked = false, p = b;
+      while (p && p !== turn) {
+        if (p.hasAttribute && (p.hasAttribute('data-state') ||
+            p.hasAttribute('data-user-message-action') ||
+            p.tagName === 'BUTTON')) { blocked = true; break; }
+        p = p.parentElement;
+      }
+      if (blocked) continue;
+      usable.push(b);
+    }
+    if (!usable.length) return '';
+
+    // Keep only the outermost, so nested prose is not counted twice.
+    var outer = [];
+    for (var j = 0; j < usable.length; j++) {
+      var inside = false;
+      for (var k = 0; k < usable.length; k++) {
+        if (j !== k && usable[k].contains && usable[k].contains(usable[j])) { inside = true; break; }
+      }
+      if (!inside) outer.push(usable[j]);
+    }
+
+    var parts = [];
+    for (var m = 0; m < outer.length; m++) {
+      var t = cleanText(textOf(outer[m], true));
+      if (t) parts.push(t);
+    }
+    return parts.join('\n\n');
+  }
+
   function describeTurn(turn) {
     var id = turn.getAttribute('data-chat-message-id') || turn.id || '';
     return 'turn#' + String(id).slice(0, 8);
@@ -354,7 +413,7 @@
     if (structured.length) {
       var turn = findTurn();
       if (!turn) return null;
-      var ttext = stripStatusRows(textOf(turn, true));
+      var ttext = stripStatusRows(answerText(turn));
       if (!ttext) return null;      // a step, not an answer — wait for the answer
       return {
         el: turn,
@@ -623,6 +682,7 @@
     isChrome: isChrome,
     isTransient: isTransient,
     stripStatusRows: stripStatusRows,
+    answerText: answerText,
     isFaded: isFaded,
     isVisible: visible,
     looksLikeLabel: looksLikeLabel,
