@@ -104,6 +104,31 @@
    * plus explicit role attributes when the page provides them.
    * ------------------------------------------------------------------ */
 
+  /* Elements that are page chrome rather than conversation content:
+   * feedback prompts ("was this helpful?"), live status regions, tool chips. */
+  function isChrome(el) {
+    var node = el, depth = 0;
+    while (node && node !== document.body && depth < 5) {
+      var role = node.getAttribute && (node.getAttribute('role') || '');
+      if (/status|alert|toolbar|menu|dialog|listbox/i.test(role)) return true;
+      if (node.getAttribute && node.getAttribute('aria-live')) return true;
+      var cls = String((node.className && node.className.baseVal !== undefined
+        ? node.className.baseVal : node.className) || '').toLowerCase();
+      if (/feedback|rating|thumbs|vote|rate-|rating|thinking|reasoning|tool-call|attachment|file-chip/.test(cls)) return true;
+      node = node.parentElement; depth++;
+    }
+    return false;
+  }
+
+  /* A filename or single token with no sentence structure is almost always an
+   * attachment label rather than a reply. Prefer real prose when we have it. */
+  function looksLikeLabel(text) {
+    var t = text.trim();
+    if (t.length > 60) return false;
+    if (/\s/.test(t)) return false;                       // no spaces = one token
+    return /\.(md|txt|png|jpe?g|gif|webp|json|csv|pdf|zip|js|ts|tsx|py)$/i.test(t);
+  }
+
   function roleOf(el) {
     var node = el, depth = 0;
     while (node && node !== document.body && depth < 6) {
@@ -128,6 +153,11 @@
 
     if (role === 'assistant') score += 20;
     if (role === 'user') score -= 30;
+
+    if (isChrome(el)) score -= 25;
+    var own = (el.innerText || '').trim();
+    if (looksLikeLabel(own)) score -= 20;
+    if (own.length > 80) score += 5;             // real replies are longer than chips
 
     if (/\bprose\b|markdown/i.test(cls)) score += 10;
     if (/\b(user|human|bubble|outgoing|sent)\b/i.test(cls)) score -= 15;
@@ -157,8 +187,22 @@
       if (el === composer || el.contains(composer)) continue;
       if (composerRoot && composerRoot.contains(el)) continue;
       if (!visible(el)) continue;
+      if (isChrome(el)) continue;
       var text = (el.innerText || '').trim();
       if (text.length < 2) continue;
+      if (looksLikeLabel(text)) continue;
+
+      // Skip inner fragments of an element that is itself a candidate: taking
+      // the outer block gives one reply instead of three overlapping ones.
+      var parentCandidate = false;
+      for (var j = 0; j < candidates.length; j++) {
+        if (j !== i && candidates[j] !== el && candidates[j].contains(el) &&
+            (candidates[j].innerText || '').trim().length > text.length) {
+          parentCandidate = true;
+          break;
+        }
+      }
+      if (parentCandidate) continue;
 
       var score = replyScore(el, roleOf(el));
       if (score <= 0) continue;
@@ -169,6 +213,7 @@
 
     if (!best) return null;
     return {
+      el: best,
       desc: describe(best),
       role: roleOf(best) || 'unknown',
       score: bestScore,
@@ -289,6 +334,8 @@
     headerScore: headerScore,
     replyScore: replyScore,
     roleOf: roleOf,
+    isChrome: isChrome,
+    looksLikeLabel: looksLikeLabel,
     findLastReply: findLastReply
   };
 })(window);

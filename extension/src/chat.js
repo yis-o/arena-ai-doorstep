@@ -24,7 +24,8 @@
   var watching = false;
   var auto = false;          // run on every completed reply, without a click
   var autoTimer = null;
-  var lastHandled = '';      // never act twice on the same reply
+  var lastHandled = '';      // signature of the message we last acted on
+  var lastId = null;         // the DOM node itself, when we have it
   var onReply = null;        // callback set by main.js
   var lastSeen = '';
   var lastChange = 0;
@@ -181,12 +182,33 @@
         global.DoorstepMeasure.measure().composerEl);
       if (!found) return;
 
+      /* Dedupe on the MESSAGE, not its words.
+       * Keying on text meant an agent that answers "Lorem ipsum" twice was
+       * caught once and then ignored forever. */
+      var sameNode = found.el === lastId;
+      var sig = found.text + '\u0000' + (found.role || '');
       var text = found.text;
-      if (text !== lastText) { lastText = text; since = Date.now(); return; }
-      if (text === lastHandled) return;
+
+      if (!sameNode) {
+        // A different message element: it is new even if the words repeat.
+        lastId = found.el;
+        lastText = text;
+        since = Date.now();
+        lastHandled = sig;
+        if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true, fresh: true });
+        return;
+      }
+
+      // Same node still growing: wait for it to settle, then report once more.
+      if (text !== lastText) {
+        lastText = text;
+        since = Date.now();
+        return;
+      }
+      if (sig === lastHandled) return;
       if (Date.now() - since < QUIET_MS) return;
 
-      lastHandled = text;
+      lastHandled = sig;
       if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true });
     }, POLL_MS);
   }
@@ -205,7 +227,7 @@
     onReply: function (fn) { onReply = fn; },
     /* Forget the current reply, so auto mode will consider it again.
        Needed because "last handled" would otherwise silence a re-read. */
-    reset: function () { lastHandled = ''; return true; },
+    reset: function () { lastHandled = ''; lastId = null; lastText = ''; return true; },
     arm: function () { armed = true; log('armed'); return true; },
     disarm: function () {
       armed = false;
@@ -215,6 +237,7 @@
       return true;
     },
     isArmed: function () { return armed; },
+    tracking: function () { return { sameNode: !!lastId, signature: lastHandled.slice(0, 40) }; },
 
     readLast: function () {
       var t = lastReplyText();
