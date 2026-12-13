@@ -7,7 +7,7 @@ const checks = [
   ['pill via :host', ':host(.show-pill) .pill { display: flex; }'],
   ['debug via :host', ':host(.show-debug) .dbg { display: block; }'],
   ['close via :host', ':host(.show-debug) .dbg-close { display: block; }'],
-  ['forced overlay shadow', ':host(.forced) .frame.pulled'],
+  ['forced close button', ':host(.forced) .close { display: block; }'],
 ];
 let fail=0;
 for (const [name, needle] of checks){

@@ -56,7 +56,15 @@
       -webkit-user-select: none; user-select: none;
     }
     .brand { font-size: 11px; font-weight: 700; letter-spacing: .09em; }
-    /* Overlay mode: the panel is shown beside Arena's expanded sidebar. */
+    .close {
+      margin-left: 6px; width: 16px; height: 16px; line-height: 14px;
+      text-align: center; border-radius: 4px; border: 1px solid transparent;
+      background: none; color: var(--faint); font: inherit; font-size: 12px;
+      cursor: pointer; padding: 0; display: none;
+    }
+    .close:hover { color: var(--ink); border-color: var(--line); background: var(--raise2); }
+    /* Only meaningful when the user has pulled the panel up over the sidebar. */
+    :host(.forced) .close { display: block; }
     :host(.forced) .frame.pulled { box-shadow: 0 0 0 1px var(--line), 0 12px 40px rgba(0,0,0,.55); }
     .status { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--dim); margin-left: auto; }
     .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
@@ -145,7 +153,6 @@
     .pill:hover { filter: brightness(1.15); }
     .pill .txt { color: var(--ink); }
     .pill .sub { color: var(--dim); }
-    .pill .caret { color: var(--dim); font-size: 9px; margin-left: 1px; }
     /* The 'show-pill' class lives on the HOST element, which is outside this
        shadow root. Only :host() can see it. */
     :host(.show-pill) .pill { display: flex; }
@@ -217,7 +224,7 @@
     frame.innerHTML = [
       '<div class="head">',
       '  <span class="brand">DOORSTEP</span>',
-
+      '  <button class="close" id="dzClose" title="Close (back to yielding)">✕</button>',
       '  <span class="status"><span class="dot working" id="dzDot"></span><span id="dzStatus">working</span></span>',
       '</div>',
       '<div class="grant" title="Switching folders happens in the tray app on your PC">',
@@ -248,8 +255,7 @@
     pill.id = 'dzPill';
     pill.innerHTML = '<span class="dot waiting" id="dzPillDot"></span>' +
                      '<span class="txt" id="dzPillText">1 approval</span>' +
-                     '<span class="sub" id="dzPillWhere">@site</span>' +
-                     '<span class="caret" id="dzPillCaret">▾</span>';
+                     '<span class="sub" id="dzPillWhere">@site</span>';
 
     var bubble = document.createElement('div');
     bubble.className = 'bubble';
