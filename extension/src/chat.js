@@ -96,64 +96,107 @@
    *   2. a beforeinput + input pair
    *   3. synthetic key events (slowest, lossiest)
    */
+  /* The composer is a Tiptap/ProseMirror editor.
+   *
+   * v0.8.1's insertion "worked" — it returned ok with 57 chars — and the editor
+   * was EMPTY afterwards (snapshot: `empty: true`). ProseMirror keeps its own
+   * document state; putting text in the DOM behind its back leaves the editor
+   * believing it is empty, so the text is discarded and Send never enables.
+   * That is why the composer never emptied: there was nothing in it to send.
+   *
+   * So the order is now: ask ProseMirror itself, then let the browser's editing
+   * commands do it properly, and only then fall back to the DOM. And whatever
+   * happens, VERIFY by reading the editor back.
+   */
+  function pmView(el) {
+    try {
+      if (el.pmViewDesc && el.pmViewDesc.view) return el.pmViewDesc.view;
+      if (el.editor && el.editor.view) return el.editor.view;      // tiptap
+      if (el.__tiptap && el.__tiptap.view) return el.__tiptap.view;
+      var keys = Object.keys(el);
+      for (var i = 0; i < keys.length; i++) {
+        if (/^__reactFiber$|^__vueParentComponent$/.test(keys[i])) {
+          var f = el[keys[i]];
+          for (var d = 0; d < 20 && f; d++, f = f.return || f.parent) {
+            var st = f.memoizedProps || f.memoizedState;
+            if (st && st.editor && st.editor.view) return st.editor.view;
+          }
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function selectAllIn(el) {
+    try {
+      el.focus();
+      var sel = document.getSelection();
+      var r = document.createRange();
+      r.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return true;
+    } catch (e) { return false; }
+  }
+
   function typeIntoComposer(text) {
     var m = global.DoorstepMeasure.measure();
     var el = m.composerEl;
     if (!el) return { ok: false, reason: 'NO_COMPOSER' };
 
-    try { el.focus(); } catch (e) {}
+    var tried = [];
 
-    // Selection must be inside the editor or insertion lands nowhere.
-    var sel = document.getSelection();
-    if (sel && (sel.rangeCount === 0 || !el.contains(sel.anchorNode))) {
-      var r = document.createRange();
-      r.selectNodeContents(el);
-      r.collapse(false);
-      sel.removeAllRanges();
-      sel.addRange(r);
-    }
-
-    // 1 — execCommand
-    var used = 'execCommand';
-    var ok = false;
-    try { ok = document.execCommand('insertText', false, text); } catch (e) { ok = false; }
-
-    // 2 — beforeinput + input
-    if (!ok) {
-      used = 'beforeinput';
+    /* 0 — ProseMirror's own API. This is the only route that keeps the editor's
+     * document state in step with the DOM. */
+    var view = pmView(el);
+    if (view && view.dispatch && view.state && view.state.schema) {
+      tried.push('pm');
       try {
-        var before = new InputEvent('beforeinput', {
-          inputType: 'insertText', data: text, bubbles: true, cancelable: true
-        });
-        el.dispatchEvent(before);
-        el.dispatchEvent(new InputEvent('input', {
-          inputType: 'insertText', data: text, bubbles: true
+        var schema = view.state.schema;
+        var doc = schema.text(text);
+        view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, doc));
+        view.focus();
+        if ((el.innerText || '').trim()) return done('pm');
+      } catch (e) { /* try the next route */ }
+    }
+
+    /* 1 — the browser's own editing command, with a real selection. */
+    tried.push('execCommand');
+    selectAllIn(el);
+    try { document.execCommand('selectAll', false, null); } catch (e) {}
+    try { document.execCommand('insertText', false, text); } catch (e) {}
+    if ((el.innerText || '').trim()) return done('execCommand');
+
+    /* 2 — literal key presses. Slow, but ProseMirror cannot tell them from a
+     * person typing, which is the point. */
+    tried.push('keys');
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      var code = ch === '\n' ? 13 : ch.charCodeAt(0);
+      var keyOpts = { key: ch === '\n' ? 'Enter' : ch, bubbles: true, cancelable: true };
+      var kd = new KeyboardEvent('keydown', keyOpts);
+      try { Object.defineProperty(kd, 'keyCode', { get: function () { return code; } }); } catch (e) {}
+      el.dispatchEvent(kd);
+      try {
+        el.dispatchEvent(new InputEvent('beforeinput', {
+          inputType: 'insertText', data: ch, bubbles: true, cancelable: true
         }));
-        ok = (el.innerText || '').length > 0;
-      } catch (e) { ok = false; }
+      } catch (e) {}
+      try { document.execCommand('insertText', false, ch); } catch (e) {}
+      try {
+        el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ch, bubbles: true }));
+      } catch (e) {}
+      el.dispatchEvent(new KeyboardEvent('keyup', keyOpts));
+      if ((el.innerText || '').trim().length > text.length * 4) break;
     }
+    if ((el.innerText || '').trim()) return done('keys');
 
-    // 3 — synthetic keys
-    if (!ok) {
-      used = 'keys';
-      for (var i = 0; i < text.length; i++) {
-        var ch = text[i];
-        var code = ch.charCodeAt(0);
-        el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
-        el.dispatchEvent(new KeyboardEvent('keypress', { key: ch, charCode: code, keyCode: code, bubbles: true }));
-        el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
-      }
-      ok = (el.innerText || '').length > 0;
+    return { ok: false, reason: 'INSERT_FAILED', tried: tried.join(',') };
+
+    function done(via) {
+      var got = (el.innerText || '').trim();
+      return { ok: true, via: via, chars: got.length, preview: got.slice(0, 80), tried: tried.join(',') };
     }
-
-    if (!ok) return { ok: false, reason: 'INSERT_FAILED', tried: used };
-
-    return {
-      ok: true,
-      via: used,
-      chars: (el.innerText || '').length,
-      preview: (el.innerText || '').trim().slice(0, 80)
-    };
   }
 
   /* Sending. Two things went wrong here before, both reported:
@@ -166,27 +209,62 @@
    * So: try the button, else the key; then CHECK that the composer actually
    * emptied. Reporting success without verifying is how a failure gets
    * mistaken for a success. */
-  function sendButton(composer) {
-    /* Walk up from the editor until an ancestor actually holds buttons. The
-     * composer's wrapper classes are Tailwind utilities, so matching on
-     * "composer"/"input" finds nothing — that is why v0.7.6 fell through to the
-     * keystroke, which does not send in this app. */
+  /* Find Send. The snapshot settled this: the composer's row holds only
+   * "Add files and connections", "Mode" and a disabled "Model" — no Send. The
+   * arrow lives further out (the page publishes [data-perf-target="composer"]
+   * around the whole input area) and, in this app, appears only once there is
+   * something to send, with no aria-label at all.
+   *
+   * So: search the composer's published container, not its immediate row, and
+   * match by position — a small control at the row's right edge — as well as by
+   * label. */
+  function composerScope(composer) {
+    try {
+      var published = composer.closest('[data-perf-target="composer"]');
+      if (published) return published;
+    } catch (e) {}
     var scope = composer;
-    for (var up = 0; up < 7 && scope; up++) {
-      if (scope.querySelectorAll('button').length) break;
+    for (var up = 0; up < 8 && scope; up++) {
+      if (scope.querySelectorAll('button').length >= 2) break;
       scope = scope.parentElement;
     }
+    return scope || composer;
+  }
+
+  function isSendish(b, rowBox) {
+    var label = ((b.getAttribute('aria-label') || '') + ' ' + (b.title || '')).trim();
+    if (/send|submit|отправ/i.test(label)) return true;
+    if (b.getAttribute('type') === 'submit') return true;
+    if (/add files|attach|mode|model|microphone|dictate|voice|stop/i.test(label)) return false;
+    var box = b.getBoundingClientRect();
+    if (!box || box.width <= 0) return false;
+    // Small, unlabelled, and at the right-hand end of the composer row.
+    var small = box.width <= 48 && box.height <= 48;
+    var rightSide = rowBox ? box.left > rowBox.left + rowBox.width * 0.6 : true;
+    // A labelled button that is not Send is something else (Copy, Mode, ...).
+    if (label) return false;
+    return small && rightSide;
+  }
+
+  function sendButton(composer) {
+    var scope = composerScope(composer);
     var btns = scope && scope.querySelectorAll ? scope.querySelectorAll('button') : [];
+    var rowBox = scope && scope.getBoundingClientRect ? scope.getBoundingClientRect() : null;
+
+    var candidate = null, disabled = false;
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
-      var label = (b.getAttribute('aria-label') || b.title || b.textContent || '').toLowerCase();
-      var isSend = /send|submit|отправ/.test(label) ||
-                   (b.querySelector && b.querySelector('svg[class*="arrow"], svg[data-send]')) ||
-                   (b.getAttribute('type') === 'submit');
-      if (!isSend) continue;
-      if (b.disabled) return { el: b, disabled: true };
-      return { el: b, disabled: false };
+      if (b === composer || composer.contains(b)) continue;
+      if (!isSendish(b, rowBox)) continue;
+      var labelled = /send|submit|отправ/i.test(
+        (b.getAttribute('aria-label') || '') + ' ' + (b.title || ''));
+      if (labelled) {                       // an explicit label wins outright
+        return b.disabled ? { el: b, disabled: true } : { el: b, disabled: false };
+      }
+      candidate = b;
+      disabled = !!b.disabled || b.getAttribute('aria-disabled') === 'true';
     }
+    if (candidate) return { el: candidate, disabled: disabled };
     return null;
   }
 
@@ -269,6 +347,7 @@
   function sendNow(text, onDone) {
     var typed = typeIntoComposer(text);
     if (!typed.ok) { onDone({ ok: false, reason: typed.reason || 'INSERT_FAILED' }); return; }
+    note('insert', { via: typed.via, chars: typed.chars });
 
     var sent = pressEnter();
     if (!sent.ok) { onDone({ ok: false, reason: sent.reason }); return; }

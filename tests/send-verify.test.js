@@ -18,7 +18,9 @@ let fail = 0;
 const check = (n, ok, e) => { if (!ok) fail++; console.log((ok?'PASS':'FAIL'), n, e||''); };
 
 check('the send button is looked for', /function sendButton\(composer\)/.test(chat));
-check('a disabled send button is detected', /return \{ el: b, disabled: true \}/.test(chat));
+check('a disabled send button is detected',
+      /return b\.disabled \? \{ el: b, disabled: true \}/.test(chat) ||
+      /disabled: disabled \}/.test(chat));
 check('disabled means it did not send', /reason: 'SEND_DISABLED'/.test(chat));
 check('the button is clicked in preference to a keystroke', /btn\.el\.click\(\);/.test(chat));
 check('success requires the composer to be empty',

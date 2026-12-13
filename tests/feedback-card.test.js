@@ -42,11 +42,11 @@ check('a card failure cannot break reading', /the card is not worth a crash/.tes
 
 /* Sending: the wrapper classes are Tailwind, so matching on "composer" finds
  * nothing and the code fell back to a keystroke that does not send. */
-const sendBtn = chat.split('function sendButton')[1].split('function pressEnter')[0];
-check('the send button is found by walking up to an ancestor with buttons',
-      /for \(var up = 0; up < 7/.test(sendBtn));
-check('submit buttons count as send', /type'\) === 'submit'/.test(sendBtn));
-check('Russian send labels count', /отправ/.test(sendBtn));
+const btn = chat.split('function isSendish')[1].split('function pressEnter')[0];
+check('the send button is found in the composer\'s published container',
+      /data-perf-target="composer"/.test(chat) && /function composerScope/.test(chat));
+check('submit buttons count as send', /getAttribute\('type'\) === 'submit'/.test(btn));
+check('Russian send labels count', /отправ/.test(btn));
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\nfeedback card ok');
