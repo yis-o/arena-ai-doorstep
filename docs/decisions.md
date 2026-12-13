@@ -93,3 +93,20 @@ is — everything else is added on top of something already working.
 | Granting one folder and seeing nothing else | **dead** | the agent needs to *find* things across the PC |
 | Blocking sensitive paths by default | **dead** | owner's call; asking first was more friction than value |
 | Real docking that shifts Arena's layout | **shelved** | the yield-to-sidebar rule makes it unnecessary |
+
+---
+
+## 17. We do not dismiss Arena's UI, including its feedback card
+
+**Decision.** The extension never closes, hides, suppresses or auto-answers Arena's own prompts — the
+"was this task done well?" card, dialogs, banners. We classify them and ignore them. We also never swallow the
+keystrokes that drive them: our `Escape` handler stops propagation only when it acts, so the page keeps its own.
+
+**Why.** Two reasons. It re-renders, so anything hidden returns and the attempt becomes a periodic bug. And
+suppressing a product's feedback mechanism is the kind of behaviour that gets an extension removed outright.
+
+**The tempting alternative, and why it is not tempting.** Auto-pressing "Continue working" / "Да" looks like a
+convenience. It is a vote cast in the user's name on a question Arena asked the user — and it would feed Arena's
+own evaluation with data the user did not give.
+
+**Cost accepted.** Extra clicks. The card appears after every reply.

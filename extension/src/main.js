@@ -615,9 +615,16 @@
     });
 
     document.addEventListener('keydown', function (e) {
+      /* Our own Escape handling must not reach the page. Arena's feedback card
+       * shows "Esc ✕" and closes on Escape; if our listener let the key bubble
+       * we would be closing their card for them, which is the one thing we
+       * promised not to do. Stop the event when we act on it, leave it alone
+       * when we don't. */
       if (e.key === 'Escape') {
+        if (state.mode === 'off' && state.hidden) return;   // not ours to eat
         state.mode = state.hidden ? 'auto' : 'off';
         apply();
+        e.stopPropagation();
         return;
       }
       if (!e.altKey || !e.shiftKey) return;
