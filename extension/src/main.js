@@ -124,11 +124,6 @@
       // the click — the panel would flash and vanish, looking broken.
       var shouldYield = m.sidebarExpanded && !state.forced;
 
-      if (state.forced && m.sidebarExpanded) {
-        // Pulled up over an open sidebar: sit just right of it, as an overlay.
-        frame.style.left = Math.max(m.sidebarW + 8, 12) + 'px';
-      }
-
       state.hidden = shouldYield;
       host.classList.toggle('forced', state.forced);
       frame.classList.toggle('pulled', state.forced);
@@ -177,6 +172,9 @@
         })()),
         row('bubble', (bubble && bubble.classList.contains('on'))
           ? '<span class="ok">showing request</span>' : '<span class="bad">hidden</span>'),
+        row('toggle', m.toggleDesc + (m.toggleDesc === 'none'
+          ? ' <span class="bad">— "open panel" cannot collapse the sidebar</span>'
+          : ' <span class="ok">— used by "open panel"</span>')),
         row('override', state.forced
           ? '<span class="bad">pulled up by user</span>'
           : '<span class="ok">auto (yields to sidebar)</span>'),
@@ -267,10 +265,36 @@
       apply();
     });
 
-    root.getElementById('dzBubbleMore').addEventListener('click', function () {
-      state.forced = true;
-      apply();
-    });
+    /* "open panel" must not pin our panel over Arena's sidebar — that was the
+     * stuck-looking overlay. The panel's only home is the strip their collapsed
+     * sidebar leaves, so collapse theirs, then let the normal yield logic show
+     * ours. If we cannot find their toggle, say so plainly instead of guessing. */
+    function openPanel() {
+      var m = window.DoorstepMeasure.measure();
+
+      if (!m.sidebarExpanded) {           // already collapsed: just show it
+        state.forced = false;
+        apply();
+        return 'shown';
+      }
+
+      var toggle = window.DoorstepMeasure.toggle();
+      if (!toggle) {
+        visited.textContent = 'could not find Arena\'s sidebar button — press Alt+Shift+D';
+        apply();
+        return 'no-toggle';
+      }
+
+      toggle.click();
+      state.forced = false;
+
+      // Arena collapses asynchronously; re-measure once it has.
+      setTimeout(apply, 120);
+      setTimeout(apply, 420);
+      return 'collapsed-sidebar';
+    }
+
+    root.getElementById('dzBubbleMore').addEventListener('click', openPanel);
 
     root.getElementById('dzDbgClose').addEventListener('click', function () {
       state.debug = false;
@@ -338,8 +362,10 @@
         console.log(text);
         return 'copied';
       },
-      show: function () { state.forced = true; apply(); return 'pulled up'; },
+      /* Kept for the console; the overlay mode is gone on purpose. */
+      show: function () { return openPanel(); },
       release: function () { state.forced = false; apply(); return 'auto'; },
+      toggle: function () { return window.DoorstepMeasure.toggle(); },
       nudge: function (px) { state.nudge = Number(px) || 0; save(); apply(); return state.nudge; },
       debug: function (on) {
         state.debug = on !== false;

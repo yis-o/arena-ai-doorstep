@@ -82,6 +82,41 @@
     return best;
   }
 
+  /* Arena's own sidebar toggle. Needed because the panel only has a home when
+   * their sidebar is collapsed — so "open panel" has to collapse theirs.
+   *
+   * Heuristic: a small clickable element in the header near the left edge whose
+   * label or position says "sidebar". Cheap to check, cheap to fail. */
+  function findSidebarToggle(sidebarW) {
+    var nodes = document.querySelectorAll('header button, [role="button"], button, a[role="button"]');
+    var best = null;
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var r = el.getBoundingClientRect();
+      if (r.width < 16 || r.width > 64) continue;
+      if (r.height < 16 || r.height > 64) continue;
+      if (r.top > 80) continue;                    // must be in the top bar
+      if (r.left > (sidebarW || 64) + 80) continue; // must be on the far left
+      if (!visible(el)) continue;
+
+      var label = [
+        el.getAttribute('aria-label'), el.getAttribute('title'),
+        el.getAttribute('data-testid'), el.getAttribute('data-state')
+      ].join(' ').toLowerCase();
+
+      var score = 0;
+      if (/sidebar|menu|collapse|expand|panel|hamburger/.test(label)) score += 10;
+      if (r.left < 12) score += 2;
+
+      if (score > 0 && (!best || score > best.score)) {
+        best = { el: el, score: score, desc: describe(el) };
+      }
+    }
+    return best;
+  }
+
+  var lastToggle = null;
+
   function measure() {
     var sidebar = findSidebar();
     var header = findHeader();
@@ -92,7 +127,12 @@
     // space back. The panel yields entirely in that case (decisions.md #6).
     var expanded = sidebarW > 120;
 
+    var toggle = findSidebarToggle(sidebarW);
+    lastToggle = toggle ? toggle.el : null;
+
     return {
+      toggleDesc: toggle ? toggle.desc : 'none',
+      toggleEl: toggle ? toggle.el : null,
       headerH: header ? header.h : 44,
       sidebarW: sidebarW,
       sidebarExpanded: expanded,
@@ -104,7 +144,12 @@
     };
   }
 
-  global.DoorstepMeasure = { measure: measure, describe: describe };
+  global.DoorstepMeasure = {
+    measure: measure,
+    describe: describe,
+    /* The sidebar toggle from the most recent measurement, if any. */
+    toggle: function () { return lastToggle; }
+  };
 })(window);
 
 /* ------------------------------------------------------------------ *
