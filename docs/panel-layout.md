@@ -47,13 +47,16 @@ sync," which is the difference between reassurance and an actual feature.
 ## Implementation: two stages, the first one has zero risk
 
 **Stage 1 — occupy the collapsed slot (overlay, no layout shift).**
-Arena's sidebar collapses to a narrow rail (~56 px) when you close it. Put our panel there: when their sidebar is
-collapsed, ours is shown at its full width (260 px) floating over that empty strip; when they open theirs, ours
-collapses to its rail. Nothing in Arena's layout is modified, so nothing in Arena can break — and it visibly
-respects the "don't fight it" rule.
+Arena's sidebar collapses when you close it, and the chat column stays centred rather than growing — so the strip
+it leaves behind is **empty space that already exists**. Put our panel there at 260 px. Nothing in Arena's layout is
+modified, so nothing in Arena can break.
 
-Drawbacks: chat horizontal space shrinks only while their sidebar is closed, and their sidebar opening hides ours.
-Readable and honest, and it's a fine permanent home if you like the "one sidebar at a time" behaviour.
+**Decided: ours yields.** Arena's sidebar is not meant to be open in this mode, but if it is opened, the Doorstep
+panel hides — it does not shrink, does not fight for width, does not push. Sidebar closes → panel returns.
+One sidebar at a time, and Arena always wins the argument.
+
+The one consequence to handle: while hidden, approvals must still be visible somewhere, or the agent sits waiting
+while the user wonders why nothing is happening. So hiding the panel must not hide the *state*:
 
 **Stage 2 — real dock (shift Arena right).**
 Only if the overlay feels cramped. Shift the app container, not `body`:
@@ -66,6 +69,12 @@ body > #root, body > #__next        { margin-left: var(--doorstep-w, 260px); }
 (`left: var(--doorstep-w)`) or they'll slide under our panel. Expect a few of those; patch them as you find them
 and don't be surprised. This is the only place where you have to touch their layout, so keep it in one stylesheet
 you can delete.
+
+**The floating badge (needed because the panel hides).**
+When the panel is hidden, a small pill stays in the bottom-left corner of the page: `⟳ working`, or
+`⚠ 1 approval`, or `● @site`. Click it → opens the panel as a temporary overlay even while Arena's sidebar is
+open. It's what keeps "hidden" from becoming "silent". Three states, one colour rule: green = working, amber =
+waiting for you, grey = idle.
 
 **Mounting:** `document.body.prepend(host)` with a **shadow root** inside it (`host.attachShadow({mode:'closed'})`).
 The closed shadow root is the important detail — Arena's page CSS can't restyle your panel, and page scripts get no
