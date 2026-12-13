@@ -80,7 +80,23 @@ assets/                mockups and reference screenshots
 | Step 3b — the local daemon | ⬜ next |
 | Naming | 🟡 "Doorstep" is a working name |
 
-### Step 3a is not complete
+### Step 3a complete — verified send (v0.8.5)
+
+```
+22:47:07  insert  via execCommand  chars 57  result: held
+22:47:07  press   via button        heldBefore: true
+22:47:07  send    confirmed: user turn  ms: 60
+22:47:11  report  12 chars          "FOLLOW-UP OK"
+```
+
+The extension pressed that send. Proof: a new 57-character user turn appeared in
+the transcript carrying our text — `confirmed: user turn`.
+
+What it took: the send button only exists once the **editor** holds text, so
+`pmView`/`execCommand` insertion had to work first; and the only trustworthy
+confirmation is a new user turn, not an empty composer.
+
+## Step 3a is not complete
 
 v0.8.2 reported `SENT · emptied: true · ms: 50`. It was wrong. The user sent that
 message himself, with extra words typed around the pasted text, and the transcript

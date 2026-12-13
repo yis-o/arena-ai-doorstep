@@ -562,7 +562,19 @@
   /* One follow-up, sent once, after the next reply lands. This is the smallest
    * possible version of chained prompting: enough to learn whether Agent Mode
    * accepts a message typed for it, without committing to a loop. */
-  var follow = { text: null, sent: 0, reason: null, tries: 0 };
+  /* Every field is always present. A missing field used to mean "this shape of
+   * queue does not have that field", which is how one control could quietly
+   * replace another's state. */
+  function newFollow(text, extra) {
+    var f = {
+      text: String(text || ''), sent: 0, reason: null, tries: 0,
+      onDone: null, loop: false, step: 0, max: 1, startedAt: new Date().toISOString().slice(11, 19)
+    };
+    for (var k in extra || {}) if (extra.hasOwnProperty(k)) f[k] = extra[k];
+    return f;
+  }
+
+  var follow = newFollow('');
   var lastDesc = '';
 
   function note(kind, extra) {
@@ -618,6 +630,14 @@
         if (d.closed) note('feedback', { result: 'closed', via: d.via });
       }
     } catch (e) { /* the card is not worth a crash */ }
+
+    /* A loop that has run out of queued text is finished — announce it even if
+     * the last report arrived before the final send was verified. Without this,
+     * the last round ends silently and 'Loop: 3' looks like it did nothing. */
+    if (follow.loop && !follow.text && follow.step >= follow.max) {
+      follow.loop = false;
+      note('loop', { result: 'done', sent: follow.sent, of: follow.max });
+    }
 
     var m = global.DoorstepMeasure.measure();
     var found = global.DoorstepMeasure.findLastReply(m.composerEl);
@@ -766,7 +786,9 @@
           if (follow.step < follow.max) {
             follow.text = text;
             follow.tries = 0;
-            note('loop', { result: 'waiting', step: follow.step + 1, of: follow.max });
+            note('loop', {
+              result: 'waiting', step: follow.step + 1, of: follow.max, sent: follow.sent
+            });
           } else {
             follow.loop = false;
             note('loop', { result: 'done', sent: follow.sent });
@@ -803,10 +825,18 @@
     baseline: function () { baseline(); return reported.size; },
     /* Queue exactly one follow-up to be typed and sent after the next reply. */
     followOnce: function (text, onDone) {
-      follow = {
-        text: String(text || ''), sent: 0, reason: null, tries: 0,
-        onDone: onDone || null, loop: false, step: 0, max: 1
-      };
+      /* Refuse to replace a running loop. Reported: 'Follow-up: one' was pressed
+       * a few seconds after 'Loop: 3', which silently overwrote the loop with a
+       * single-shot follow-up. The user saw one send and reasonably blamed the
+       * loop. Two controls, one piece of state — whichever wins must say so. */
+      if (follow.loop && (follow.text || follow.step < follow.max)) {
+        note('follow-up', { result: 'refused', reason: 'loop is running' });
+        return {
+          queued: false, refused: 'LOOP_RUNNING',
+          loop: true, step: follow.step, of: follow.max
+        };
+      }
+      follow = newFollow(text, { onDone: onDone || null });
       note('follow-up', { result: 'queued', chars: follow.text.length });
       return { queued: true, chars: follow.text.length };
     },
@@ -826,10 +856,11 @@
      */
     followLoop: function (text, steps) {
       var n = Math.max(1, Math.min(20, Number(steps) || 5));
-      follow = {
-        text: String(text || ''), sent: 0, reason: null, tries: 0,
-        onDone: null, loop: true, step: 0, max: n
-      };
+      if (follow.loop && (follow.text || follow.step < follow.max)) {
+        note('loop', { result: 'refused', reason: 'already running' });
+        return { loop: true, refused: 'ALREADY_RUNNING', step: follow.step, of: follow.max };
+      }
+      follow = newFollow(text, { loop: true, max: n });
       note('loop', { result: 'armed', steps: n, chars: follow.text.length });
       return { loop: true, steps: n };
     },

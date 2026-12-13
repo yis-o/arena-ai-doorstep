@@ -29,7 +29,11 @@ check('its state is inspectable', /followUp: function \(\)/.test(chat));
 check('the result is logged as an event', /note\('follow-up'/.test(chat));
 
 check('there is one button for it', /id="dzFollow"/.test(panel));
-check('one press queues, a second cancels', /if \(window\.DoorstepChat\.followUp\(\)\.queued\)/.test(main));
+/* Updated in 0.8.6: a second press still cancels, but a running LOOP is not
+ * cancelled by this button — it says so instead. See loop-state.test.js. */
+check('one press queues, a second cancels',
+      /if \(cur\.queued\) \{\s*\n\s*window\.DoorstepChat\.cancelFollowUp\(\);/.test(main));
+check('a running loop is left to the Stop button', /if \(cur\.loop\)/.test(main));
 check('it refuses when there is no composer', /feedback card is in the way/.test(main));
 check('the test prompt asks for an unambiguous reply', /FOLLOW-UP OK/.test(main));
 check('it is described as one, not a loop', /not a loop/.test(main));

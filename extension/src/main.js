@@ -390,7 +390,14 @@
     /* Same text every round, so consecutive rounds can be compared. */
     var TEST_LOOP_PROMPT = 'Doorstep loop test. Reply with exactly: FOLLOW-UP OK';
     followBtn.addEventListener('click', function () {
-      if (window.DoorstepChat.followUp().queued) {
+      var cur = window.DoorstepChat.followUp();
+      if (cur.loop) {
+        followNote.style.display = 'block';
+        followNote.textContent = 'A loop is running (round ' + (cur.step + 1) + ' of ' + cur.of +
+          '). Press Stop loop first — a single follow-up would replace it.';
+        return;
+      }
+      if (cur.queued) {
         window.DoorstepChat.cancelFollowUp();
         followBtn.textContent = 'Follow-up: one';
         followNote.style.display = 'block';
@@ -402,7 +409,7 @@
         followNote.textContent = 'No composer right now — Arena\'s feedback card is in the way. Dismiss it and press again.';
         return;
       }
-      window.DoorstepChat.followOnce(TEST_FOLLOW_UP, function (res) {
+      var started = window.DoorstepChat.followOnce(TEST_FOLLOW_UP, function (res) {
         followBtn.textContent = 'Follow-up: one';
         followNote.style.display = 'block';
         if (res.ok) {
@@ -422,6 +429,11 @@
           followNote.textContent = 'Could not send: ' + res.reason;
         }
       });
+      if (started.refused) {
+        followNote.style.display = 'block';
+        followNote.textContent = 'Already running: ' + started.refused;
+        return;
+      }
       followBtn.textContent = 'Follow-up: queued';
       followNote.style.display = 'block';
       followNote.textContent = 'Will send one message after the next reply arrives.';
@@ -447,7 +459,12 @@
           followNote.textContent = 'No composer right now. Dismiss the feedback card and press again.';
           return;
         }
-        window.DoorstepChat.followLoop(TEST_LOOP_PROMPT, loopSteps);
+        var started = window.DoorstepChat.followLoop(TEST_LOOP_PROMPT, loopSteps);
+        if (started.refused) {
+          followNote.style.display = 'block';
+          followNote.textContent = 'Already running: ' + started.refused;
+          return;
+        }
         loopBtn.textContent = 'Stop loop';
         followNote.style.display = 'block';
         followNote.textContent = 'Looping ' + loopSteps + ' rounds. Each round waits for a reply, then sends once.';
@@ -460,7 +477,9 @@
         followNote.textContent = 'Round ' + d.step + ' of ' + d.of + ' — waiting for the reply.';
       } else if (d.result === 'done') {
         loopBtn.textContent = 'Loop: ' + loopSteps;
-        followNote.textContent = 'Loop finished: ' + d.sent + ' sends.';
+        followNote.textContent = 'Loop finished: ' + d.sent + ' of ' + (d.of || loopSteps) + ' rounds sent.';
+      } else if (d.result === 'armed') {
+        followNote.textContent = 'Loop armed for ' + d.steps + ' rounds. Waiting for the next reply.';
       }
     });
 
