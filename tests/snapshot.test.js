@@ -105,9 +105,13 @@ const chrome = { runtime: { getManifest: () => ({ version: '0.8.0' }) } };
 const location = { href: 'https://arena.ai/agent/test' };
 
 const global_ = {};
-const run = new Function('window', 'document', 'getComputedStyle', 'chrome', 'location', 'global',
-  src + '\nreturn global.DoorstepSnapshot;');
-const Snap = run(win, doc, gcs, chrome, location, global_);
+/* v0.8.0 called itself as (function () { ... })(window) but declared no
+ * parameter, so `global` was undefined and the module exported nothing.
+ * The test must catch that class of bug: run the file the way the browser
+ * does — as a plain script against a window — and check it registered itself. */
+const run = new Function('window', 'document', 'getComputedStyle', 'chrome', 'location',
+  src + '\nreturn window.DoorstepSnapshot;');
+const Snap = run(win, doc, gcs, chrome, location);
 
 check('module exported', !!Snap && typeof Snap.snapshot === 'function');
 
@@ -130,6 +134,19 @@ check('visible buttons are listed with labels', /=== ALL VISIBLE BUTTONS ===/.te
 
 /* The snapshot must not report our own panel as part of the page. */
 check('our own panel is excluded', !/doorstep-root/.test(text));
+
+/* A failure in one section must not cost the whole snapshot. v0.8.0 threw on
+ * the first line and produced nothing at all. */
+const badDoc = Object.assign({}, doc, {
+  querySelectorAll: () => { throw new Error('boom'); },
+  querySelector: () => { throw new Error('boom'); }
+});
+const SnapBad = run(win, badDoc, gcs, chrome, location);
+let badText = '';
+try { badText = SnapBad.snapshot(); } catch (e) { badText = 'THREW: ' + e.message; }
+check('a broken page still produces output', !/^THREW/.test(badText) && badText.length > 100);
+check('the failure is named, not swallowed', /SECTION FAILED/.test(badText));
+check('every section is still attempted', (badText.match(/=== /g) || []).length >= 5);
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\nsnapshot ok');

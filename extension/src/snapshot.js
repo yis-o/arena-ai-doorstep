@@ -9,7 +9,9 @@
  * what is under the pointer, which ancestor holds which control, what the
  * composer's surroundings look like. One click, and it is real.
  */
-(function () {
+(function (global) {
+  'use strict';
+
   var S = {};
 
   function attrs(el, skipClass) {
@@ -260,13 +262,27 @@
     return out;
   }
 
+  /* Each section is captured independently. v0.8.0 threw inside one section
+   * and lost the entire snapshot — the one moment it was most needed. A failed
+   * section now reports its own error and the rest still gets copied. */
+  function section(parts, title, fn) {
+    parts.push('\n=== ' + title + ' ===');
+    try {
+      parts.push(fn());
+    } catch (e) {
+      parts.push('SECTION FAILED: ' + (e && e.message ? e.message : String(e)));
+      parts.push((e && e.stack ? String(e.stack).split('\n').slice(0, 4).join('\n') : ''));
+    }
+  }
+
   S.snapshot = function () {
     var parts = [];
     var t = new Date();
     parts.push('DOORSTEP PAGE SNAPSHOT');
     parts.push('taken: ' + t.toTimeString().slice(0, 8));
-    parts.push('version: ' + (chrome && chrome.runtime && chrome.runtime.getManifest
-      ? chrome.runtime.getManifest().version : '?'));
+    parts.push('version: ' + (function () {
+      try { return chrome.runtime.getManifest().version; } catch (e) { return '?'; }
+    })());
     parts.push('url: ' + location.href);
     parts.push('viewport: ' + window.innerWidth + 'x' + window.innerHeight + ' dpr ' + (window.devicePixelRatio || 1));
     parts.push('focused: ' + (function () {
@@ -274,60 +290,66 @@
       return a ? a.tagName.toLowerCase() + (a.className ? '.' + String(a.className).split(/\s+/)[0] : '') : 'none';
     })());
 
-    parts.push('\n=== COMPOSER ===');
-    var c = composer();
-    if (!c.found) {
-      parts.push('NOT FOUND');
-      parts.push(JSON.stringify(c.editables, null, 1));
-    } else {
-      parts.push('desc: ' + c.desc);
-      parts.push('box: ' + JSON.stringify(c.box) + '  role=' + c.role + '  aria-disabled=' + c.ariaDisabled);
-      parts.push('empty: ' + c.empty + '  focused: ' + c.activeElement);
-      parts.push('\n-- ancestors --');
-      parts.push(c.pathUp.join('\n'));
-      parts.push('\n-- button scope --');
-      parts.push(c.buttonScope || '(none)');
-      parts.push('\n-- buttons in scope --');
-      parts.push(JSON.stringify(c.buttons, null, 1));
-      if (c.form) { parts.push('\n-- form --'); parts.push(c.form); }
-      parts.push('\n-- composer subtree --');
-      parts.push(c.subtree);
-    }
-
-    parts.push('\n=== REVIEW PANEL ===');
-    var r = review();
-    if (!r.present) {
-      parts.push('not present. data-perf-targets on the page:');
-      parts.push(JSON.stringify(r.perfTargets, null, 1));
-    } else {
-      parts.push('visible: ' + r.visible + '  box: ' + JSON.stringify(r.box));
-      parts.push('closeFound: ' + r.closeFound);
-      parts.push('closeOnTop: ' + JSON.stringify(r.closeOnTop));
-      parts.push('\n-- buttons --');
-      parts.push(JSON.stringify(r.buttons, null, 1));
-      parts.push('\n-- html --');
-      parts.push(r.html);
-    }
-
-    parts.push('\n=== TRANSCRIPT (last 5 turns) ===');
-    var tr = transcript();
-    parts.push('turns: ' + tr.count + '  logBox: ' + JSON.stringify(tr.logBox) +
-               '  scroll: ' + JSON.stringify(tr.logScroll));
-    tr.turns.forEach(function (turn) {
-      parts.push('\n--- turn ' + turn.index + '/' + (turn.of - 1) + '  id ' + turn.id +
-                 '  ' + (turn.user ? 'USER' : 'assistant') +
-                 '  box ' + JSON.stringify(turn.box) + '  chars ' + turn.chars + ' ---');
-      parts.push(turn.tree);
+    section(parts, 'COMPOSER', function () {
+      var c = composer();
+      if (!c.found) {
+        return 'NOT FOUND\n' + JSON.stringify(c.editables, null, 1);
+      }
+      var out = [];
+      out.push('desc: ' + c.desc);
+      out.push('box: ' + JSON.stringify(c.box) + '  role=' + c.role + '  aria-disabled=' + c.ariaDisabled);
+      out.push('empty: ' + c.empty + '  focused: ' + c.activeElement);
+      out.push('\n-- ancestors --');
+      out.push(c.pathUp.join('\n'));
+      out.push('\n-- button scope --');
+      out.push(c.buttonScope || '(none)');
+      out.push('\n-- buttons in scope --');
+      out.push(JSON.stringify(c.buttons, null, 1));
+      if (c.form) { out.push('\n-- form --'); out.push(c.form); }
+      out.push('\n-- composer subtree --');
+      out.push(c.subtree);
+      return out.join('\n');
     });
 
-    parts.push('\n=== PUBLISHED ATTRIBUTES ===');
-    parts.push(JSON.stringify(published(), null, 1));
+    section(parts, 'REVIEW PANEL', function () {
+      var r = review();
+      if (!r.present) {
+        return 'not present. data-perf-targets on the page:\n' + JSON.stringify(r.perfTargets, null, 1);
+      }
+      return [
+        'visible: ' + r.visible + '  box: ' + JSON.stringify(r.box),
+        'closeFound: ' + r.closeFound,
+        'closeOnTop: ' + JSON.stringify(r.closeOnTop),
+        '\n-- buttons --',
+        JSON.stringify(r.buttons, null, 1),
+        '\n-- html --',
+        r.html
+      ].join('\n');
+    });
 
-    parts.push('\n=== ALL VISIBLE BUTTONS ===');
-    parts.push(JSON.stringify(buttons(), null, 1));
+    section(parts, 'TRANSCRIPT (last 5 turns)', function () {
+      var tr = transcript();
+      var out = ['turns: ' + tr.count + '  logBox: ' + JSON.stringify(tr.logBox) +
+                 '  scroll: ' + JSON.stringify(tr.logScroll)];
+      tr.turns.forEach(function (turn) {
+        out.push('\n--- turn ' + turn.index + '/' + (turn.of - 1) + '  id ' + turn.id +
+                 '  ' + (turn.user ? 'USER' : 'assistant') +
+                 '  box ' + JSON.stringify(turn.box) + '  chars ' + turn.chars + ' ---');
+        out.push(turn.tree);
+      });
+      return out.join('\n');
+    });
+
+    section(parts, 'PUBLISHED ATTRIBUTES', function () {
+      return JSON.stringify(published(), null, 1);
+    });
+
+    section(parts, 'ALL VISIBLE BUTTONS', function () {
+      return JSON.stringify(buttons(), null, 1);
+    });
 
     return parts.join('\n');
   };
 
   global.DoorstepSnapshot = S;
-})();
+})(window);

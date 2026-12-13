@@ -16,6 +16,8 @@
 (function (global) {
   'use strict';
 
+  var USER_TURN = '[data-user-message-layout]';
+
   var QUIET_MS = 700;        // text must be stable this long to count as finished
   var MIN_STABLE_MS = 2000;  // legacy floor, kept only for the settle check
   var POLL_MS = 150;
@@ -192,6 +194,7 @@
     var m = global.DoorstepMeasure.measure();
     var el = m.composerEl;
     if (!el) return { ok: false, reason: 'NO_COMPOSER' };
+    var mark = userTurnCount();
 
     var btn = sendButton(el);
     if (btn && btn.disabled) {
@@ -201,13 +204,29 @@
     }
     if (btn) {
       btn.el.click();
-      return { ok: true, via: 'button' };
+      return { ok: true, via: 'button', mark: mark };
     }
 
-    var opts = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
-    el.dispatchEvent(new KeyboardEvent('keydown', opts));
-    el.dispatchEvent(new KeyboardEvent('keyup', opts));
-    return { ok: true, via: 'enter' };
+    /* KeyboardEvent's constructor IGNORES keyCode and which — it builds the
+     * event and leaves both at 0. ProseMirror's handling keys off keyCode (and
+     * the deprecated which), so every "Enter" dispatched before this was a
+     * keypress of keyCode 0 that nobody listened to. That is why the composer
+     * never emptied and the log said 'via: enter'. Define them explicitly. */
+    ['keydown', 'keyup'].forEach(function (type) {
+      var ev = new KeyboardEvent(type, {
+        key: 'Enter', code: 'Enter', key: 'Enter',
+        bubbles: true, cancelable: true, composed: true,
+        view: window, detail: 0
+      });
+      try { ev.keyCode = 13; } catch (e) {}
+      try { ev.which = 13; } catch (e) {}
+      try {
+        Object.defineProperty(ev, 'keyCode', { get: function () { return 13; } });
+        Object.defineProperty(ev, 'which', { get: function () { return 13; } });
+      } catch (e) {}
+      el.dispatchEvent(ev);
+    });
+    return { ok: true, via: 'enter', keyCode: 13, mark: mark };
   }
 
   /* Empty the editor without leaving our text behind in it. */
@@ -239,18 +258,45 @@
     } catch (e) { return true; }
   }
 
-  /* Send, then confirm. Nothing downstream may assume a send worked. */
-  function sendNow(text) {
+  /* Send, then confirm — asynchronously.
+   *
+   * v0.7.6 checked the composer on the very next line. Sending is a React round
+   * trip; the DOM is not updated yet, so that check could only ever fail (or,
+   * worse, pass for the wrong reason). Poll for up to a second. */
+  var SEND_VERIFY_MS = 1000;
+  var SEND_VERIFY_STEP = 50;
+
+  function sendNow(text, onDone) {
     var typed = typeIntoComposer(text);
-    if (!typed.ok) return { ok: false, reason: typed.reason || 'INSERT_FAILED' };
+    if (!typed.ok) { onDone({ ok: false, reason: typed.reason || 'INSERT_FAILED' }); return; }
 
     var sent = pressEnter();
-    if (!sent.ok) return { ok: false, reason: sent.reason };
+    if (!sent.ok) { onDone({ ok: false, reason: sent.reason }); return; }
 
-    var emptied = composerEmpty();
-    note('send', { via: sent.via, emptied: emptied });
-    if (!emptied) return { ok: false, reason: 'STILL_IN_COMPOSER', via: sent.via };
-    return { ok: true, via: sent.via };
+    var waited = 0;
+    (function verify() {
+      if (composerEmpty() || newUserTurnSince(sent.mark)) {
+        note('send', { via: sent.via, emptied: true, ms: waited });
+        onDone({ ok: true, via: sent.via });
+        return;
+      }
+      waited += SEND_VERIFY_STEP;
+      if (waited >= SEND_VERIFY_MS) {
+        note('send', { via: sent.via, emptied: false, ms: waited });
+        onDone({ ok: false, reason: 'STILL_IN_COMPOSER', via: sent.via });
+        return;
+      }
+      setTimeout(verify, SEND_VERIFY_STEP);
+    })();
+  }
+
+  function userTurnCount() {
+    try { return document.querySelectorAll(USER_TURN).length; } catch (e) { return 0; }
+  }
+
+  function newUserTurnSince(before) {
+    if (before === null || before === undefined) return false;
+    return userTurnCount() > before;
   }
 
   /* ---------- public ---------- */
@@ -412,9 +458,12 @@
   /* Try to send the queued follow-up. The composer can be missing — Arena's
    * feedback card removes it — so this retries for a while instead of failing
    * on the first tick, and gives up with a reason rather than silently. */
+  var sending = false;
+
   function attemptFollowUp() {
     var text = follow.text;
     if (!text) return;
+    if (sending) return;                  // a send is still being verified
 
     var m = global.DoorstepMeasure.measure();
     if (!m.composerEl) {
@@ -429,38 +478,40 @@
       return;
     }
 
-    var res = sendNow(text);
+    sending = true;
+    sendNow(text, function (res) {
+      sending = false;
 
-    /* Arena's feedback card can disable Send, or the send can bounce because
-     * the editor is not ready. Either way the message is still sitting in the
-     * composer, so put the follow-up back in the queue and try again shortly
-     * instead of losing it. The text is cleared first so it cannot pile up. */
-    if (!res.ok && (res.reason === 'SEND_DISABLED' || res.reason === 'STILL_IN_COMPOSER')) {
-      clearComposer();
-      follow.tries++;
-      follow.reason = 'WAITING_TO_SEND';
-      if (follow.tries < 30) {
-        note('follow-up', { result: 'retrying', reason: res.reason, tries: follow.tries });
-        if (follow.onDone) follow.onDone({ ok: false, reason: 'WAITING_TO_SEND', retrying: true });
-        return;                            // still queued; the next tick retries
+      /* Arena's feedback card can disable Send, or the send can bounce because
+       * the editor is not ready. Either way the message is still in the
+       * composer, so requeue it and try again instead of losing it. */
+      if (!res.ok && (res.reason === 'SEND_DISABLED' || res.reason === 'STILL_IN_COMPOSER')) {
+        clearComposer();
+        follow.tries++;
+        follow.reason = 'WAITING_TO_SEND';
+        if (follow.tries < 30) {
+          note('follow-up', { result: 'retrying', reason: res.reason, tries: follow.tries });
+          if (follow.onDone) follow.onDone({ ok: false, reason: 'WAITING_TO_SEND', retrying: true });
+          return;                          // still queued; the next tick retries
+        }
+        note('follow-up', { result: 'gave up', reason: res.reason });
+        follow.text = null;
+        follow.reason = 'GAVE_UP_' + res.reason;
+        if (follow.onDone) follow.onDone({ ok: false, reason: follow.reason });
+        return;
       }
-      note('follow-up', { result: 'gave up', reason: res.reason });
-      follow.text = null;
-      follow.reason = 'GAVE_UP_' + res.reason;
-      if (follow.onDone) follow.onDone({ ok: false, reason: follow.reason });
-      return;
-    }
 
-    follow.text = null;                   // one shot: never resend
-    if (res.ok) {
-      follow.sent++;
-      follow.reason = 'SENT';
-    } else {
-      follow.reason = res.reason || 'SEND_FAILED';
-    }
-    note('follow-up', { result: follow.reason, via: res.via, chars: text.length });
-    log('follow-up', follow.reason, 'via', res.via);
-    if (follow.onDone) follow.onDone({ ok: res.ok, reason: follow.reason, via: res.via });
+      follow.text = null;                 // one shot: never resend
+      if (res.ok) {
+        follow.sent++;
+        follow.reason = 'SENT';
+      } else {
+        follow.reason = res.reason || 'SEND_FAILED';
+      }
+      note('follow-up', { result: follow.reason, via: res.via, chars: text.length });
+      log('follow-up', follow.reason, 'via', res.via);
+      if (follow.onDone) follow.onDone({ ok: res.ok, reason: follow.reason, via: res.via });
+    });
   }
 
   function startAuto() {
@@ -549,7 +600,9 @@
       if (!this.canType()) return { ok: false, reason: 'NO_COMPOSER' };
       return typeIntoComposer(text);
     },
-    send: sendNow,
+    /* Async now: the callback decides whether it actually sent. Kept for the
+     * probe/debug path; the follow-up uses sendNow directly. */
+    send: function (text, onDone) { sendNow(text, onDone || function () {}); },
     sendButton: function () {
       var m = global.DoorstepMeasure.measure();
       if (!m.composerEl) return null;
