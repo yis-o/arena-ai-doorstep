@@ -71,7 +71,17 @@
       }
     }
 
-    var state = { hidden: false, width: 260, debug: false, ready: false, nudge: 0, forced: false };
+    /* Panel visibility has three modes:
+     *   'auto'  — follow the layout: show unless Arena's sidebar is expanded
+     *   'shown' — the user pulled it up; stay up even over the expanded sidebar
+     *   'off'   — the user dismissed it; stay down even in the empty strip
+     * Without the third one, the pill cannot act as a toggle: any "hide" it
+     * requested would be undone by the automatic rule on the next frame. */
+    var state = { mode: 'auto', hidden: false, width: 260, debug: false, ready: false, nudge: 0 };
+    Object.defineProperty(state, 'forced', {
+      get: function () { return state.mode !== 'auto'; },
+      set: function (v) { state.mode = v ? 'shown' : 'auto'; }
+    });
 
     /* ---------- persistence (nudge survives reloads) ---------- */
 
@@ -122,17 +132,25 @@
       var left = Math.max(0, Math.min(sidebarW + state.nudge, window.innerWidth - w - 8));
       frame.style.left = left + 'px';
 
-      // Yield to Arena's sidebar UNLESS the user has explicitly pulled the
-      // panel up. Without this flag the next mutation would immediately undo
-      // the click — the panel would flash and vanish, looking broken.
-      var shouldYield = m.sidebarExpanded && !state.forced;
+      // Visibility, in priority order: explicit user choice, then the layout.
+      var shouldHide;
+      if (state.mode === 'off') shouldHide = true;
+      else if (state.mode === 'shown') shouldHide = false;
+      else shouldHide = m.sidebarExpanded;   // 'auto'
 
-      state.hidden = shouldYield;
-      host.classList.toggle('forced', state.forced);
-      frame.classList.toggle('pulled', state.forced);
-      frame.classList.toggle('hidden', shouldYield);
-      host.classList.toggle('show-pill', shouldYield);
-      syncPill(shouldYield);
+      // Over an expanded sidebar, 'shown' becomes an overlay beside it.
+      if (state.mode === 'shown' && m.sidebarExpanded) {
+        frame.style.left = Math.max(m.sidebarW + 8, 12) + 'px';
+      }
+
+      state.hidden = shouldHide;
+      var overlay = state.mode === 'shown' && m.sidebarExpanded;
+      host.classList.toggle('forced', overlay);
+      frame.classList.toggle('pulled', overlay);
+      frame.classList.toggle('hidden', shouldHide);
+      // The pill is always available: it is the panel's toggle.
+      host.classList.add('show-pill');
+      syncPill(shouldHide);
 
       // The pill must not hide behind Arena's own chrome. If its sidebar is
       // open, sit to the right of it; otherwise a small offset from the edge.
@@ -141,15 +159,17 @@
       pill.style.left = pillLeft + 'px';
 
       // Keep the debug table current.
-      // When the panel is hidden, one of two things stands in for it:
-      //   something waiting → the bubble, carrying the actual request
-      //   otherwise         → the small status pill
+      // Bubble carries the request when the panel is hidden; otherwise the pill
+      // stands in. The pill stays visible when the panel is shown, so it can
+      // close it — that is what makes it a toggle rather than a badge.
       var waiting = card && !card.hidden;
-      syncBubble(shouldYield);
-      if (shouldYield) {
-        pill.style.display = waiting ? 'none' : 'flex';
-        if (!waiting) pill.style.left = (m.sidebarW > 0 ? m.sidebarW + 12 : 12) + 'px';
-      }
+      syncBubble(shouldHide);
+      syncPill(shouldHide);
+
+      // Keep the pill clear of Arena's chrome.
+      var pillLeft = m.sidebarW > 0 ? m.sidebarW + 12 : 12;
+      if (state.mode === 'shown' && m.sidebarExpanded) pillLeft = m.sidebarW + 12;
+      pill.style.left = pillLeft + 'px';
 
       if (state.debug) renderDebug(m, w, left);
       return m;
@@ -178,9 +198,9 @@
         row('toggle', m.toggleDesc + (m.toggleDesc === 'none'
           ? ' <span class="bad">— "open panel" cannot collapse the sidebar</span>'
           : ' <span class="ok">— used by "open panel"</span>')),
-        row('override', state.forced
-          ? '<span class="bad">pulled up by user</span>'
-          : '<span class="ok">auto (yields to sidebar)</span>'),
+        row('mode', state.mode === 'auto'
+          ? '<span class="ok">auto (follows the layout)</span>'
+          : '<span class="bad">' + state.mode + ' (user override)</span>'),
         row('pill at', 'left ' + pill.style.left + ' · bottom 12px'),
         row('pill', (function () {
           var shown = pill && getComputedStyle(pill).display !== 'none';
@@ -207,15 +227,22 @@
     /* Belt and braces. The :host(.show-pill) rule is what should show the pill,
      * but a CSS regression there is silent and confusing, so we also drive the
      * style inline. If these two ever disagree, the inline value wins. */
-    function syncPill(show) {
+    function syncPill(panelHidden) {
       if (!pill) return;
-      pill.style.display = show ? 'flex' : 'none';
-      if (show) {
-        var waiting = !card.hidden;
-        pillText.textContent = waiting ? '1 approval' : 'idle';
-        var dotEl = root.getElementById('dzPillDot');
-        if (dotEl) dotEl.className = 'dot ' + (waiting ? 'waiting' : 'idle');
+      pill.style.display = 'flex';           // always available: it is the toggle
+      var waiting = !card.hidden;
+      var labelEl = root.getElementById('dzPillText');
+      var caretEl = root.getElementById('dzPillCaret');
+      var dotEl = root.getElementById('dzPillDot');
+
+      if (waiting) {
+        labelEl.textContent = '1 approval';
+        if (dotEl) dotEl.className = 'dot waiting';
+      } else {
+        labelEl.textContent = panelHidden ? 'doorstep' : 'hide';
+        if (dotEl) dotEl.className = 'dot ' + (panelHidden ? 'working' : 'idle');
       }
+      if (caretEl) caretEl.textContent = panelHidden ? '▴' : '▾';
     }
 
     /* ---------- wiring ---------- */
@@ -241,17 +268,15 @@
     });
 
     pill.addEventListener('click', function () {
-      // No request pending, so nothing to bubble: pull the panel up instead.
-      state.forced = true;
-      apply();
-      // Bring the pending request into view rather than making the user hunt.
-      if (card && !card.hidden) {
-        try { card.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+      // One control, two meanings, based on what is on screen right now.
+      if (!state.hidden) {
+        state.mode = 'off';        // visible → hide
+      } else {
+        state.mode = 'shown';      // hidden → show (over the sidebar if needed)
+        if (card && !card.hidden) {
+          try { card.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+        }
       }
-    });
-
-    root.getElementById('dzClose').addEventListener('click', function () {
-      state.forced = false;
       apply();
     });
 
@@ -274,9 +299,9 @@
      * ours. If we cannot find their toggle, say so plainly instead of guessing. */
     function openPanel() {
       var m = window.DoorstepMeasure.measure();
+      state.mode = 'auto';               // hand control back to the layout
 
       if (!m.sidebarExpanded) {           // already collapsed: just show it
-        state.forced = false;
         apply();
         return 'shown';
       }
@@ -289,7 +314,6 @@
       }
 
       toggle.click();
-      state.forced = false;
 
       // Arena collapses asynchronously; re-measure once it has.
       setTimeout(apply, 120);
@@ -305,17 +329,16 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && state.forced) {
-        state.forced = false;
+      if (e.key === 'Escape' && state.mode !== 'auto') {
+        state.mode = 'auto';       // hand control back to the layout
         apply();
         return;
       }
       if (!e.altKey || !e.shiftKey) return;
       if (e.key === 'D' || e.key === 'd') {
         e.preventDefault();
-        // Toggle, and drop any manual override so auto-yield resumes.
-        state.forced = false;
-        hide(!state.hidden);
+        // Explicit toggle: sets the mode rather than nudging it.
+        state.mode = state.hidden ? 'shown' : 'off';
         apply();
       } else if (e.key === 'X' || e.key === 'x') {
         e.preventDefault();
@@ -367,7 +390,8 @@
       },
       /* Kept for the console; the overlay mode is gone on purpose. */
       show: function () { return openPanel(); },
-      release: function () { state.forced = false; apply(); return 'auto'; },
+      release: function () { state.mode = 'auto'; apply(); return 'auto'; },
+      mode: function (m) { state.mode = m || 'auto'; apply(); return state.mode; },
       toggle: function () { return window.DoorstepMeasure.toggle(); },
       nudge: function (px) { state.nudge = Number(px) || 0; save(); apply(); return state.nudge; },
       debug: function (on) {
