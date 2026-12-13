@@ -131,7 +131,13 @@
     }
     .chat-head { display: flex; align-items: center; justify-content: space-between; }
     .chat-title { font-size: 9px; letter-spacing: .09em; font-weight: 700; color: var(--faint); }
-    .chat-arm {
+    .chat-live {
+  font: 600 9.5px/1 ui-monospace, monospace;
+  letter-spacing: .06em; text-transform: uppercase;
+  color: var(--dz-green); border: 1px solid var(--dz-line);
+  border-radius: 99px; padding: 3px 7px;
+}
+.chat-arm {
       font: inherit; font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase;
       padding: 2px 8px; border-radius: 999px; cursor: pointer;
       border: 1px solid var(--line); background: var(--raise); color: var(--dim);
@@ -279,14 +285,13 @@
       '<div class="chat" id="dzChat">',
       '  <div class="chat-head">',
       '    <span class="chat-title">CHAT ADAPTER</span>',
-      '    <button class="chat-arm" id="dzArm">off</button>',
+      '    <span class="chat-live" id="dzLive">watching</span>',
       '  </div>',
       '  <div class="chat-rows" id="dzChatRows"></div>',
       '  <div class="chat-btns">',
-      '    <button class="btn" id="dzRead" disabled>Read last reply</button>',
-      '    <button class="btn" id="dzAuto" disabled>Auto: off</button>',
+      '    <button class="btn" id="dzRead">Read last reply</button>',
       '  </div>',
-      '  <div class="chat-note" id="dzChatNote">Arming lets Doorstep read the last reply and type into the composer. Nothing is sent anywhere.</div>',
+      '  <div class="chat-note" id="dzChatNote">Watching for new replies. Nothing is sent anywhere.</div>',
       '</div>',
       '<div class="foot">',
       '  <button class="undo" id="dzUndo" disabled>⟲ Undo last turn</button>',

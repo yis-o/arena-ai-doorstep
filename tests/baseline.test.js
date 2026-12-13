@@ -25,7 +25,10 @@ check('the baseline is exposed for tests', /baseline: function \(\)/.test(chat))
 check('typing checks for a composer first', /if \(!this\.canType\(\)\) return \{ ok: false, reason: 'NO_COMPOSER' \}/.test(chat));
 check('canType is exposed', /canType: function \(\)/.test(chat));
 check('the panel shows whether it can send', /'send', window\.DoorstepChat\.canType\(\)/.test(main));
-check('the panel explains that history is ignored', /Messages already on screen are ignored; new ones only/.test(main));
+/* The adapter is now always on, so "arming" no longer has a moment to
+ * explain. History is still excluded — by the baseline taken at boot. */
+check('the adapter turns itself on at boot', /DoorstepChat\.arm\(\);\s*window\.DoorstepChat\.setAuto\(true\);/.test(main));
+check('there is no arm switch left to press', !/dzArm|dzAuto/.test(main));
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\nbaseline ok');

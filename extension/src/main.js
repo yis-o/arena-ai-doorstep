@@ -343,9 +343,7 @@
 
     /* ---------- step 3a: the chat adapter ---------- */
 
-    var armBtn = root.getElementById('dzArm');
     var readBtn = root.getElementById('dzRead');
-    var autoBtn = root.getElementById('dzAuto');
     var chatRows = root.getElementById('dzChatRows');
     var chatNote = root.getElementById('dzChatNote');
 
@@ -368,14 +366,9 @@
     }
 
     function refreshChatState() {
-      var on = window.DoorstepChat.isArmed();
-      armBtn.textContent = on ? 'armed' : 'off';
-      armBtn.classList.toggle('on', on);
-      readBtn.disabled = !on;
-      autoBtn.disabled = !on;
-      var isAuto = window.DoorstepChat.isAuto();
-      autoBtn.textContent = 'Auto: ' + (isAuto ? 'on' : 'off');
-      autoBtn.classList.toggle('auto-on', isAuto);
+      /* Always on: there is no switch to find and no state to explain.
+       * Watching starts with the panel and stays on. */
+      readBtn.disabled = false;
       var m = window.DoorstepMeasure.measure();
       var ci = m.composerInfo;
       setChatRows([
@@ -389,24 +382,11 @@
       ]);
     }
 
-    armBtn.addEventListener('click', function () {
-      if (window.DoorstepChat.isArmed()) {
-        window.DoorstepChat.disarm();
-        chatNote.textContent = 'Disarmed. Nothing is read or typed.';
-      } else {
-        window.DoorstepChat.arm();
-        chatNote.textContent = 'Armed. Messages already on screen are ignored; new ones only.';
-      }
-      refreshChatState();
-      apply();
-    });
-
     readBtn.addEventListener('click', function () {
       chatNote.textContent = 'Waiting for the reply to stop changing…';
       setChatRows([['reading', '…']]);
       window.DoorstepChat.waitForReply(function (res) {
-        if (res && res.auto === false) { chatNote.textContent = 'That was already on screen when automation started, so it was not reported.'; }
-      if (!res || !res.ok) {
+        if (!res || !res.ok) {
           setChatRows([
             ['read', 'failed', 'bad'],
             ['reason', (res && res.reason) || 'unknown', 'bad']
@@ -644,8 +624,7 @@
               : 'skipped · ' + lastSkip.why + (lastSkip.ms ? ' · ' + lastSkip.ms + 'ms' : ''))
           : 'nothing yet',
          lastSkip && lastSkip.kind === 'report' ? 'ok' : ''],
-        ['mode', st.armed ? (st.auto ? 'armed · auto' : 'armed · manual') : 'off',
-         st.armed ? 'bad' : 'ok'],
+        ['mode', st.auto ? 'watching' : 'paused', st.auto ? 'ok' : 'bad'],
         ['send', window.DoorstepChat.canType() ? 'ready' : 'blocked · no composer',
          window.DoorstepChat.canType() ? 'ok' : 'bad']
       ];
@@ -657,7 +636,6 @@
 
     window.DoorstepChat.onReply(function (res) {
       reportBox.innerHTML = '';
-      if (res && res.auto === false) { chatNote.textContent = 'That was already on screen when automation started, so it was not reported.'; }
       if (!res || !res.ok) {
         reportBox.appendChild(chatRow('auto', 'parse failed', 'bad'));
         return;
@@ -672,16 +650,9 @@
       paintStats();
     });
 
-    autoBtn.addEventListener('click', function () {
-      var on = !window.DoorstepChat.isAuto();
-      window.DoorstepChat.setAuto(on);
-      window.DoorstepChat.reset();          // let it notice the current reply again
-      chatNote.textContent = on
-        ? 'Auto is on: each finished reply is read and reported. Nothing is sent.'
-        : 'Auto is off. Press Read last reply to check one manually.';
-      refreshChatState();
-    });
-
+    /* Turn the adapter on as soon as the panel is up. Nothing to press. */
+    window.DoorstepChat.arm();
+    window.DoorstepChat.setAuto(true);
     refreshChatState();
 
     root.getElementById('dzDbgClose').addEventListener('click', function () {
