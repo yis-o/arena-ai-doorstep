@@ -4,7 +4,9 @@ One line each. This is the state of the idea, not the technical detail.
 
 1. **The agent runs in Arena. Your PC does the actual work.** Your program sits on your PC, connected to the chat.
 2. **Connection = a browser extension,** not a public URL. The extension sits on the Arena page; your program sits
-   on your PC. They talk locally.
+   on your PC. They talk locally. **Confirmed by screenshot: Arena's connector menu has no "add custom server"
+   option** — 17 curated services, nothing else. So the extension is the only road, not a fallback. No tunnel, no
+   open port, no public URL anywhere. Re-check after any Arena update; design as if it never arrives.
 3. **The agent's own cloud workspace is just a cache.** Nothing important lives there. Your disk is the workspace.
 4. **The interface is one window:** your files on the left, chat in the middle, Arena's panel on the right.
 5. **The left panel takes the hamburger sidebar's place,** because it's collapsible and nothing breaks.
