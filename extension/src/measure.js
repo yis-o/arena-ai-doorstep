@@ -292,6 +292,32 @@
     return /^(P|DIV|LI|BR|PRE|H[1-6]|BLOCKQUOTE|TR)$/.test(tag) ? '\n' + inner + '\n' : inner;
   }
 
+  /* Agent Mode writes SEVERAL transcript messages per answer: one per step.
+   * The intermediate ones contain only status rows — "Thought for 2 seconds",
+   * "Ran commands 1", "Searching the web" — and they are separate turns, so
+   * "the last turn" is sometimes a step rather than an answer.
+   *
+   * Reported: 4 of 7 reports were these rows, and the real 2725-character
+   * answer arrived with "Searched the web" glued to the front of it.
+   */
+  var STATUS_LINE = /^(thought for (?:\d+|a|an) seconds?|thinking(?:\.\.\.)?|ran commands?|running commands?|searching the web|searched the web|opened? (?:file|page)|read (?:file|page)|wrote (?:file|page)|saved (?:file|page)|used? (?:the )?tool:.*|tool call)$/i;
+
+  function stripStatusRows(text) {
+    var lines = String(text || '').split('\n');
+    var out = [];
+    var afterRan = false;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) { afterRan = false; if (out.length) out.push(''); continue; }
+      if (STATUS_LINE.test(line)) { afterRan = /^ran commands?/i.test(line); continue; }
+      // "Ran commands" is followed by its count on the next line.
+      if (afterRan && /^\d{1,3}$/.test(line)) { afterRan = false; continue; }
+      afterRan = false;
+      out.push(line);
+    }
+    return cleanText(out.join('\n'));
+  }
+
   function cleanText(raw) {
     return String(raw || '')
       .replace(/\r/g, '')
@@ -320,23 +346,25 @@
   }
 
   function findLastReply(composer) {
-    /* 0. Structured path. If the page publishes turn boundaries, use them:
-     *    no scoring, no colour, no timing — just "the last turn that is not
-     *    the user's". This is the path Arena takes. */
-    var turn = findTurn();
-    if (turn) {
-      var ttext = cleanText(textOf(turn, true));
-      if (ttext) {
-        return {
-          el: turn,
-          desc: describeTurn(turn),
-          role: 'assistant',
-          score: 100,
-          chars: ttext.length,
-          text: ttext,
-          preview: ttext.slice(0, 120)
-        };
-      }
+    /* 0. Structured path. If the page publishes turn boundaries, use them
+     *    and NOTHING else: no scoring, no colour, no timing. Mixing the two
+     *    is how a status row gets reported as an answer on one poll and a
+     *    prose blob on the next. */
+    var structured = document.querySelectorAll(TURN);
+    if (structured.length) {
+      var turn = findTurn();
+      if (!turn) return null;
+      var ttext = stripStatusRows(textOf(turn, true));
+      if (!ttext) return null;      // a step, not an answer — wait for the answer
+      return {
+        el: turn,
+        desc: describeTurn(turn),
+        role: 'assistant',
+        score: 100,
+        chars: ttext.length,
+        text: ttext,
+        preview: ttext.slice(0, 120)
+      };
     }
 
     /* The composer is only used to SKIP the input box. When it is missing —
@@ -594,6 +622,7 @@
     roleOf: roleOf,
     isChrome: isChrome,
     isTransient: isTransient,
+    stripStatusRows: stripStatusRows,
     isFaded: isFaded,
     isVisible: visible,
     looksLikeLabel: looksLikeLabel,
