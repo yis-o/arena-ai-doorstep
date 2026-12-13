@@ -73,6 +73,15 @@ assets/                mockups and reference screenshots
 |---|---|
 | Architecture | ✅ settled |
 | Key unknown (does Arena accept custom tools?) | ✅ answered — no, extension it is |
-| Specification | 🟡 in progress |
-| Prototype | ⬜ not started |
+| Specification | ✅ architecture, protocol, milestones |
+| Step 1 — panel demo | ✅ |
+| **Step 2 — extension on the real page** | ✅ **confirmed: stable and comfortable by daily use** |
+| Step 3 — chat adapter, then the local daemon | ⬜ next |
 | Naming | 🟡 "Doorstep" is a working name |
+
+### Why step 2 took the time it did
+
+Step 2 was never about plumbing. It was about whether the thing **feels** like a tool you would leave open
+all day — which cannot be answered from a spec, only from using it. Eight defects were fixed on the way, and
+four of them were the author misreading the request rather than the page fighting back. The defect history is
+kept in the PR description rather than tidied away.
