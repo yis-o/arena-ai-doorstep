@@ -467,6 +467,59 @@
         }
       } catch (e) { /* reporting must never throw */ }
 
+      /* The structure around the chosen reply. Every bug in this step came
+       * from inferring the DOM from class names; 25 candidates all read
+       * 'div.prose.prose-pre:bg-transparent'. This prints the real thing —
+       * the ancestor chain, the wrapper's children, and the element itself —
+       * so the structure does not have to be guessed or pasted by hand. */
+      var structure = null;
+      try {
+        var chosen = m.lastReply && m.lastReply.el;
+        if (chosen) {
+          var path = [], n = chosen, d = 0;
+          while (n && n !== document.body && d < 8) {
+            path.push({
+              tag: n.tagName.toLowerCase(),
+              cls: String(n.className || '').slice(0, 120),
+              attrs: (function () {
+                var o = {};
+                for (var a = 0; a < n.attributes.length; a++) {
+                  var at = n.attributes[a];
+                  if (/^(class|style)$/.test(at.name)) continue;
+                  if (/^(id|role|data-|aria-)/.test(at.name)) o[at.name] = String(at.value).slice(0, 60);
+                }
+                return o;
+              })(),
+              color: (function () {
+                try { return getComputedStyle(n).color; } catch (e) { return null; }
+              })(),
+              len: (n.innerText || '').trim().length
+            });
+            n = n.parentElement; d++;
+          }
+          var parent = chosen.parentElement;
+          var kids = [];
+          if (parent) {
+            for (var k = 0; k < parent.children.length && kids.length < 12; k++) {
+              var kid = parent.children[k];
+              var kt = (kid.innerText || '').trim();
+              kids.push({
+                tag: kid.tagName.toLowerCase(),
+                cls: String(kid.className || '').slice(0, 120),
+                len: kt.length,
+                starts: kt.slice(0, 40)
+              });
+            }
+          }
+          structure = {
+            path: path,
+            siblingsOfChosen: kids,
+            chosenHTML: (chosen.outerHTML || '').slice(0, 3000),
+            parentHTML: (parent && parent.outerHTML || '').slice(0, 4000)
+          };
+        }
+      } catch (e) { /* structure is a nice-to-have, never fatal */ }
+
       return {
         version: (chrome.runtime && chrome.runtime.getManifest)
           ? chrome.runtime.getManifest().version : '?',
@@ -483,7 +536,8 @@
         },
         panel: { mode: state.mode, hidden: state.hidden, nudge: state.nudge },
         detection: { chosen: m.lastReply ? { desc: m.lastReply.desc, chars: m.lastReply.chars } : null, stats: st, events: ev },
-        candidates: cands
+        candidates: cands,
+        structure: structure
       };
     }
 

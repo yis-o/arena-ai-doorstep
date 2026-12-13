@@ -23,3 +23,17 @@ check('event log is bounded', /if \(events\.length > 30\) events\.shift\(\)/.tes
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\nreport tooling ok');
+
+/* --- structure, so the DOM never has to be pasted by hand --------------- */
+{
+  const s = fs.readFileSync('extension/src/main.js','utf8');
+  const t = (n, ok) => { if (!ok) fail++; console.log((ok?'PASS':'FAIL'), n); };
+  console.log('\n-- structure --');
+  t('the ancestor chain is included', /path: path,/.test(s));
+  t('aria/data/role attributes survive', /id\|role\|data-\|aria-/.test(s));
+  t('computed colour per level', /color: \(function/.test(s));
+  t('the wrapper\'s children are listed', /siblingsOfChosen: kids/.test(s));
+  t('the chosen element\'s HTML is included', /chosenHTML:/.test(s));
+  t('the parent HTML is included', /parentHTML:/.test(s));
+  t('structure failures never block the report', /structure is a nice-to-have, never fatal/.test(s));
+}
