@@ -157,6 +157,38 @@
        shadow root. Only :host() can see it. */
     :host(.show-pill) .pill { display: flex; }
 
+    /* ---------- bubble: the request, out of the panel ---------- */
+    .bubble {
+      position: fixed; left: 12px; bottom: 12px;
+      width: 286px; display: none; flex-direction: column;
+      background: var(--amber-bg); border: 1px solid var(--amber-line);
+      border-radius: 10px; padding: 11px 12px 12px;
+      box-shadow: 0 10px 34px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.2);
+      z-index: 2147483647;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    .bubble.on { display: flex; }
+    .bubble .kicker { margin-bottom: 7px; }
+    .bubble .cmd {
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 11.5px; line-height: 1.45; color: var(--amber-ink);
+      word-break: break-all; margin: 0 0 3px;
+    }
+    .bubble .note { font-size: 10px; color: var(--amber-note); margin: 0 0 10px; }
+    .bubble .btns { display: flex; gap: 6px; align-items: center; }
+    .bubble .btn { font-size: 11.5px; padding: 4px 12px; }
+    .bubble .more {
+      margin-left: auto; background: none; border: 0; padding: 2px 0;
+      font: inherit; font-size: 10.5px; color: var(--amber-note);
+      cursor: pointer; text-decoration: underline;
+    }
+    .bubble .more:hover { color: var(--amber-ink); }
+    .bubble .arrow {
+      position: absolute; left: 16px; bottom: -6px; width: 10px; height: 10px;
+      background: var(--amber-bg); border-right: 1px solid var(--amber-line);
+      border-bottom: 1px solid var(--amber-line); transform: rotate(45deg);
+    }
+
     /* ---------- debug overlay ---------- */
     .dbg {
       position: fixed; left: 0; right: 0; bottom: 0;
@@ -225,6 +257,21 @@
                      '<span class="txt" id="dzPillText">1 approval</span>' +
                      '<span class="sub" id="dzPillWhere">@site</span>';
 
+    var bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.id = 'dzBubble';
+    bubble.innerHTML = [
+      '<div class="kicker"><span class="dot waiting" style="width:5px;height:5px"></span> RUN THIS?</div>',
+      '<div class="cmd" id="dzBubbleCmd">move assets/*.png assets/img/</div>',
+      '<div class="note" id="dzBubbleNote">inside @site · requested by this session</div>',
+      '<div class="btns">',
+      '  <button class="btn run" id="dzBubbleRun">Run</button>',
+      '  <button class="btn" id="dzBubbleSkip">Skip</button>',
+      '  <button class="more" id="dzBubbleMore">open panel</button>',
+      '</div>',
+      '<span class="arrow"></span>'
+    ].join('');
+
     var dbg = document.createElement('div');
     dbg.className = 'dbg';
     dbg.id = 'dzDbg';
@@ -238,6 +285,7 @@
     live.appendChild(style);
     live.appendChild(frame);
     live.appendChild(pill);
+    live.appendChild(bubble);
     live.appendChild(dbg);
     live.appendChild(close);
     return live;
@@ -249,7 +297,8 @@
     var box = live.querySelector('.frame');
     var pill = live.querySelector('.pill');
     var dbg = live.querySelector('.dbg');
-    [box, pill, dbg].forEach(function (el) {
+    var bubble = live.querySelector('.bubble');
+    [box, pill, dbg, bubble].forEach(function (el) {
       if (!el) return;
       el.style.setProperty('--bg', p.bg);
       el.style.setProperty('--raise', p.raise);

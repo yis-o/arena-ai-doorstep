@@ -50,6 +50,26 @@
     var undo = root.getElementById('dzUndo');
     var visited = root.getElementById('dzVisited');
     var dbg = root.getElementById('dzDbg');
+    var bubble = root.getElementById('dzBubble');
+    var bubbleCmd = root.getElementById('dzBubbleCmd');
+    var bubbleNote = root.getElementById('dzBubbleNote');
+
+    /* Mirror the pending request into the bubble, replacing the pill entirely
+       when something is waiting. Shows what would happen and for where. */
+    function syncBubble(show) {
+      if (!bubble) return;
+      var waiting = card && !card.hidden;
+      bubble.classList.toggle('on', !!show && waiting);
+      if (show && waiting) {
+        var cmd = card.querySelector('.cmd');
+        var note = card.querySelector('.note');
+        bubbleCmd.textContent = cmd ? cmd.textContent : '';
+        bubbleNote.textContent = note ? note.textContent : '';
+        // Keep the bubble clear of Arena's own chrome, same rule as the pill.
+        var m = window.DoorstepMeasure.measure();
+        bubble.style.left = (m.sidebarW > 0 ? m.sidebarW + 12 : 12) + 'px';
+      }
+    }
 
     var state = { hidden: false, width: 260, debug: false, ready: false, nudge: 0, forced: false };
 
@@ -123,6 +143,16 @@
       pill.style.left = pillLeft + 'px';
 
       // Keep the debug table current.
+      // When the panel is hidden, one of two things stands in for it:
+      //   something waiting → the bubble, carrying the actual request
+      //   otherwise         → the small status pill
+      var waiting = card && !card.hidden;
+      syncBubble(shouldYield);
+      if (shouldYield) {
+        pill.style.display = waiting ? 'none' : 'flex';
+        if (!waiting) pill.style.left = (m.sidebarW > 0 ? m.sidebarW + 12 : 12) + 'px';
+      }
+
       if (state.debug) renderDebug(m, w, left);
       return m;
     }
@@ -145,6 +175,8 @@
                  '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + p.bg +
                  ';margin-left:6px;vertical-align:middle"></span>';
         })()),
+        row('bubble', (bubble && bubble.classList.contains('on'))
+          ? '<span class="ok">showing request</span>' : '<span class="bad">hidden</span>'),
         row('override', state.forced
           ? '<span class="bad">pulled up by user</span>'
           : '<span class="ok">auto (yields to sidebar)</span>'),
@@ -192,12 +224,14 @@
       setTimeout(function () {
         undo.disabled = false;
         visited.textContent = 'demo: 4 files would move · looked in Downloads, Pictures';
+        apply();
       }, 900);
     });
 
     root.getElementById('dzSkip').addEventListener('click', function () {
       card.hidden = true;
       visited.textContent = 'demo: skipped (nothing is connected yet)';
+      apply();
     });
 
     undo.addEventListener('click', function () {
@@ -206,7 +240,7 @@
     });
 
     pill.addEventListener('click', function () {
-      // The pill is the escape hatch: pull the panel up over Arena's sidebar.
+      // No request pending, so nothing to bubble: pull the panel up instead.
       state.forced = true;
       apply();
       // Bring the pending request into view rather than making the user hunt.
@@ -220,12 +254,35 @@
       apply();
     });
 
+    // The bubble's buttons act on the same pending request as the panel's card.
+    root.getElementById('dzBubbleRun').addEventListener('click', function () {
+      root.getElementById('dzRun').click();
+      syncBubble(false);
+      apply();
+    });
+
+    root.getElementById('dzBubbleSkip').addEventListener('click', function () {
+      root.getElementById('dzSkip').click();
+      syncBubble(false);
+      apply();
+    });
+
+    root.getElementById('dzBubbleMore').addEventListener('click', function () {
+      state.forced = true;
+      apply();
+    });
+
     root.getElementById('dzDbgClose').addEventListener('click', function () {
       state.debug = false;
       host.classList.remove('show-debug');
     });
 
     document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.forced) {
+        state.forced = false;
+        apply();
+        return;
+      }
       if (!e.altKey || !e.shiftKey) return;
       if (e.key === 'D' || e.key === 'd') {
         e.preventDefault();
