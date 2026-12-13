@@ -64,7 +64,7 @@
     }
     .close:hover { color: var(--ink); border-color: var(--line); background: var(--raise2); }
     /* Only meaningful when the user has pulled the panel up over the sidebar. */
-    :host(.forced) .close { display: block; }
+    .close { display: block; }          /* always available while the panel is up */
     :host(.forced) .frame.pulled { box-shadow: 0 0 0 1px var(--line), 0 12px 40px rgba(0,0,0,.55); }
     .status { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--dim); margin-left: auto; }
     .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: 0 0 auto; }
@@ -137,7 +137,11 @@
     .undo:hover { color: var(--ink); }
     /* Second close affordance, at the bottom of the panel: the header X is far
        away when you are working with the approval card. */
-    .dz-close-foot { margin-top: 2px; }
+    .dz-close-foot {
+      margin-top: 2px; border: 1px solid transparent; border-radius: 5px;
+      padding: 3px 6px; margin-left: -6px;
+    }
+    .dz-close-foot:hover { border-color: var(--line); background: var(--raise2); }
     .undo:disabled { opacity: .35; cursor: default; }
     .visited { font-size: 10px; color: var(--faint); line-height: 1.35; }
 

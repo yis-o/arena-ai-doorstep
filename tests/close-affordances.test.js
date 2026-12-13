@@ -10,10 +10,10 @@ const main  = fs.readFileSync('extension/src/main.js','utf8');
 const checks = [
   ['header X exists',        panel.includes('id="dzClose"')],
   ['footer close exists',    panel.includes('id="dzCloseFoot"')],
-  ['header X shown when forced', panel.includes(':host(.forced) .close { display: block; }')],
+  ['header X always visible', panel.includes('.close { display: block; }')],
   ['header X wired',         main.includes("getElementById('dzClose').addEventListener('click', closePanel)")],
   ['footer close wired',     main.includes("getElementById('dzCloseFoot').addEventListener('click', closePanel)")],
-  ['close hands back control', main.includes('function closePanel() {') && /function closePanel\(\) \{\s*state\.forced = false;/.test(main)],
+  ['close sets mode off', /function closePanel\(\) \{\s*state\.mode = 'off';/.test(main)],
 ];
 let fail = 0;
 for (const [name, ok] of checks){

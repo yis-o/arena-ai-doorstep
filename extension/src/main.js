@@ -71,7 +71,18 @@
       }
     }
 
-    var state = { hidden: false, width: 260, debug: false, ready: false, nudge: 0, forced: false };
+    /* Visibility has three modes:
+     *   'auto'  — follow the layout: show unless Arena's sidebar is expanded
+     *   'shown' — the user opened it; stay up even over an expanded sidebar
+     *   'off'   — the user closed it; stay down even in the empty strip
+     * 'off' is what "close" means now. Without it, closing in the collapsed-sidebar
+     * mode is a no-op: the layout rule simply shows the panel again. */
+    var lastSidebarState = null;
+    var state = { mode: 'auto', hidden: false, width: 260, debug: false, ready: false, nudge: 0 };
+    Object.defineProperty(state, 'forced', {
+      get: function () { return state.mode === 'shown'; },
+      set: function (v) { state.mode = v ? 'shown' : 'auto'; }
+    });
 
     /* ---------- persistence (nudge survives reloads) ---------- */
 
@@ -125,11 +136,30 @@
       // Yield to Arena's sidebar UNLESS the user has explicitly pulled the
       // panel up. Without this flag the next mutation would immediately undo
       // the click — the panel would flash and vanish, looking broken.
-      var shouldYield = m.sidebarExpanded && !state.forced;
+      // The user asked: re-toggling the hamburger should hand control back to
+      // the layout. So a change in Arena's sidebar state clears any override.
+      if (lastSidebarState !== null && lastSidebarState !== m.sidebarExpanded &&
+          state.mode !== 'auto') {
+        state.mode = 'auto';
+      }
+      lastSidebarState = m.sidebarExpanded;
+
+      var shouldHide;
+      if (state.mode === 'off') shouldHide = true;
+      else if (state.mode === 'shown') shouldHide = false;
+      else shouldHide = m.sidebarExpanded;   // 'auto'
+
+      // 'shown' over an expanded sidebar is an overlay beside it.
+      if (state.mode === 'shown' && m.sidebarExpanded) {
+        frame.style.left = Math.max(m.sidebarW + 8, 12) + 'px';
+      }
+
+      var shouldYield = shouldHide;
 
       state.hidden = shouldYield;
-      host.classList.toggle('forced', state.forced);
-      frame.classList.toggle('pulled', state.forced);
+      var overlay = state.mode === 'shown' && m.sidebarExpanded;
+      host.classList.toggle('forced', overlay);
+      frame.classList.toggle('pulled', overlay);
       frame.classList.toggle('hidden', shouldYield);
       host.classList.toggle('show-pill', shouldYield);
       syncPill(shouldYield);
@@ -178,9 +208,9 @@
         row('toggle', m.toggleDesc + (m.toggleDesc === 'none'
           ? ' <span class="bad">— "open panel" cannot collapse the sidebar</span>'
           : ' <span class="ok">— used by "open panel"</span>')),
-        row('override', state.forced
-          ? '<span class="bad">pulled up by user</span>'
-          : '<span class="ok">auto (yields to sidebar)</span>'),
+        row('mode', state.mode === 'auto'
+          ? '<span class="ok">auto (follows the layout)</span>'
+          : '<span class="bad">' + state.mode + ' (user override)</span>'),
         row('pill at', 'left ' + pill.style.left + ' · bottom 12px'),
         row('pill', (function () {
           var shown = pill && getComputedStyle(pill).display !== 'none';
@@ -241,8 +271,8 @@
     });
 
     pill.addEventListener('click', function () {
-      // No request pending, so nothing to bubble: pull the panel up instead.
-      state.forced = true;
+      // Toggle: visible → close, hidden → show.
+      state.mode = state.hidden ? 'shown' : 'off';
       apply();
       // Bring the pending request into view rather than making the user hunt.
       if (card && !card.hidden) {
@@ -251,7 +281,7 @@
     });
 
     function closePanel() {
-      state.forced = false;   // hand control back to the layout
+      state.mode = 'off';     // stay closed until the pill or the hamburger
       apply();
     }
 
@@ -280,7 +310,7 @@
       var m = window.DoorstepMeasure.measure();
 
       if (!m.sidebarExpanded) {           // already collapsed: just show it
-        state.forced = false;
+        state.mode = 'auto';
         apply();
         return 'shown';
       }
@@ -293,7 +323,7 @@
       }
 
       toggle.click();
-      state.forced = false;
+      state.mode = 'auto';
 
       // Arena collapses asynchronously; re-measure once it has.
       setTimeout(apply, 120);
@@ -309,17 +339,16 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && state.forced) {
-        state.forced = false;
+      if (e.key === 'Escape') {
+        state.mode = state.hidden ? 'auto' : 'off';
         apply();
         return;
       }
       if (!e.altKey || !e.shiftKey) return;
       if (e.key === 'D' || e.key === 'd') {
         e.preventDefault();
-        // Toggle, and drop any manual override so auto-yield resumes.
-        state.forced = false;
-        hide(!state.hidden);
+        // Explicit toggle.
+        state.mode = state.hidden ? 'shown' : 'off';
         apply();
       } else if (e.key === 'X' || e.key === 'x') {
         e.preventDefault();
@@ -371,7 +400,8 @@
       },
       /* Kept for the console; the overlay mode is gone on purpose. */
       show: function () { return openPanel(); },
-      release: function () { state.forced = false; apply(); return 'auto'; },
+      release: function () { state.mode = 'auto'; apply(); return 'auto'; },
+      mode: function (m) { state.mode = m || 'auto'; apply(); return state.mode; },
       toggle: function () { return window.DoorstepMeasure.toggle(); },
       nudge: function (px) { state.nudge = Number(px) || 0; save(); apply(); return state.nudge; },
       debug: function (on) {
