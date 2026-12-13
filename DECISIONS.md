@@ -13,18 +13,19 @@ One line each. This is the state of the idea, not the technical detail.
      whatever you point it at. One switch.
    - *Changing:* moving, deleting, writing, running — only inside the folder you granted, unless you click to
      allow a specific action elsewhere.
-   - A short "ask me first" list for sensitive places (browser data, `.ssh`, wallets, password managers).
    - It runs as you, so Windows keeps it out of other accounts and system files for free.
-   - Consequence: "it can't see my PC" is no longer the safety net. The **log** is — a receipt of folders
-     visited is shown every turn. Anything it reads does go to the AI provider.
+   - Consequence: "it can't see my PC" is no longer the safety net. The **log** is — see #9.
 7. **Running things needs your click.** Before any command runs, you see the exact text and press Run.
 8. **Undo exists.** A copy is saved before changes, so "put it back" is one button.
 
-Still unknown (one thing): can the agent be told to use these tools, given it has its own? Answer: prompt it
-clearly, and make the wrong path useless — it can't touch your disk except through your program.
+9. **The log stays vague.** No full file-explorer tree of the whole PC. The left panel stays focused on the
+   granted folder; wandering is reported as a short summary of folders visited ("looked in Downloads, Pictures
+   this turn"), not every file. Also keeps the interface calm.
+10. **No privacy warnings, no scare screens.** The owner has decided reading is fine. The guards that remain are
+    the ones that stop *damage* — approvals for changing things and running commands, and undo. Not surveillance
+    of what the agent reads.
+11. **Fixed: reading is free everywhere; changing and running need a click, except inside the granted folder.**
+    That was the open question — this is the answer.
 
-Next question to settle: **how much is the agent allowed to do without asking?** Something like:
-
-- Ask for every command (safest, most clicks)
-- Ask only for things that change files or run scripts; reading is free
-- Ask only outside the folder you granted
+Still unknown: can the agent be told to use these tools, given it has its own? Answer: prompt it clearly, and make
+the wrong path useless — it can't touch your disk except through your program.
