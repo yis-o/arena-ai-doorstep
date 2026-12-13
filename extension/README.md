@@ -52,6 +52,29 @@ The overlay screenshot is ideal (or `__doorstep.copy()` pasted here). Specifical
 - if `composer` says `none`, we cannot type into the chat yet, and that is the next thing to solve
 - if `attached` says `NO`, the page is deleting our host
 
+## Step 3a — the chat adapter
+
+A section at the bottom of the panel. **Off by default** — press `off` to arm it.
+
+| Control | Does |
+|---|---|
+| `off` / `armed` | the master switch. Disarmed means nothing is read and nothing is typed |
+| `Read last reply` | waits until the assistant's message stops changing (700 ms of quiet, 90 s cap), then reports its length |
+| `Type a test` | types a timestamped line into the composer — **but never presses Enter** |
+
+Why so cautious: this is the first part of the project that can act on a live conversation. So it *reports* and
+*types*, and decides nothing. Reading is refused when unarmed; a timeout is reported as unknown, never as a reply.
+
+### What to check
+
+1. Arm it → the two buttons enable
+2. Send a message and let the agent reply, then press **Read last reply** → should report a character count
+3. Press **Type a test** → text should appear in the composer, un-sent
+4. The `via` row says which strategy worked: `execCommand`, `beforeinput`, or `keys`
+
+If typing fails with `INSERT_FAILED`, the composer rejects synthetic input and we need a different approach —
+that is a real finding, not a bug to hide.
+
 ## Known limitations of this step
 
 - Demo data only. The tree is hard-coded; `assets` with the 🔒 is fake.

@@ -124,6 +124,30 @@
     .btn.run { background: #2f6a4e; border-color: #3d8462; color: #eafaf1; }
     .btn.run:hover { background: #377a5a; }
 
+    /* ---------- chat adapter (step 3a) ---------- */
+    .chat {
+      border-top: 1px solid var(--raise2);
+      padding: 9px 10px 10px; display: grid; gap: 7px; flex: 0 0 auto;
+    }
+    .chat-head { display: flex; align-items: center; justify-content: space-between; }
+    .chat-title { font-size: 9px; letter-spacing: .09em; font-weight: 700; color: var(--faint); }
+    .chat-arm {
+      font: inherit; font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase;
+      padding: 2px 8px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--raise); color: var(--dim);
+    }
+    .chat-arm.on { border-color: var(--amber); color: var(--amber); background: transparent; }
+    .chat-rows { display: grid; gap: 3px; font-size: 10.5px; }
+    .chat-rows .r { display: flex; gap: 6px; color: var(--dim); }
+    .chat-rows .r b { font-weight: 500; color: var(--faint); min-width: 52px; }
+    .chat-rows .r span { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-rows .r .ok { color: var(--green); }
+    .chat-rows .r .bad { color: var(--amber); }
+    .chat-btns { display: flex; gap: 6px; }
+    .chat-btns .btn { font-size: 10.5px; padding: 3px 9px; }
+    .chat-btns .btn:disabled { opacity: .35; cursor: default; }
+    .chat-note { font-size: 9.5px; color: var(--faint); line-height: 1.4; }
+
     .foot {
       border-top: 1px solid var(--raise2); padding: 7px 10px 9px;
       display: grid; gap: 5px; flex: 0 0 auto;
@@ -250,6 +274,18 @@
       '  <div class="cmd">move assets/*.png assets/img/</div>',
       '  <div class="note">inside @site · requested by this session</div>',
       '  <div class="btns"><button class="btn run" id="dzRun">Run</button><button class="btn" id="dzSkip">Skip</button></div>',
+      '</div>',
+      '<div class="chat" id="dzChat">',
+      '  <div class="chat-head">',
+      '    <span class="chat-title">CHAT ADAPTER</span>',
+      '    <button class="chat-arm" id="dzArm">off</button>',
+      '  </div>',
+      '  <div class="chat-rows" id="dzChatRows"></div>',
+      '  <div class="chat-btns">',
+      '    <button class="btn" id="dzRead" disabled>Read last reply</button>',
+      '    <button class="btn" id="dzType" disabled>Type a test</button>',
+      '  </div>',
+      '  <div class="chat-note" id="dzChatNote">Arming lets Doorstep read the last reply and type into the composer. Nothing is sent anywhere.</div>',
       '</div>',
       '<div class="foot">',
       '  <button class="undo" id="dzUndo" disabled>⟲ Undo last turn</button>',

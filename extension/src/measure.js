@@ -94,6 +94,50 @@
     return best;
   }
 
+  /* Find the last assistant message.
+   * Arena uses ProseMirror for rendered assistant output too, so the composer's
+   * own classes are not a reliable signal. Strategy: take every element that
+   * looks like finished prose, discard those inside the composer's container,
+   * and keep the last. Deliberately conservative: returning null is fine. */
+  function findLastReply(composer) {
+    if (!composer) return null;
+    var prose = document.querySelectorAll('.prose, [class*="prose"], [data-message-author-role], article');
+    var composerRoot = composer.closest('form, [class*="composer"], [class*="input"]') || composer;
+    var best = null;
+    for (var i = 0; i < prose.length; i++) {
+      var el = prose[i];
+      if (el === composer || el.contains(composer)) continue;
+      if (composerRoot && composerRoot.contains(el)) continue;
+      if (!visible(el)) continue;
+      var text = (el.innerText || '').trim();
+      if (text.length < 2) continue;
+      best = el;                                  // last one wins
+    }
+    if (!best) return null;
+    return {
+      desc: describe(best),
+      chars: (best.innerText || '').length,
+      preview: (best.innerText || '').trim().slice(0, 120)
+    };
+  }
+
+  /* Everything we need to know about the composer before we try to type. */
+  function composerInfo(el) {
+    if (!el) return null;
+    var cls = String(el.className || '');
+    return {
+      desc: describe(el),
+      tag: el.tagName.toLowerCase(),
+      isContentEditable: el.isContentEditable === true ||
+        el.getAttribute('contenteditable') === 'true' ||
+        el.getAttribute('contenteditable') === '',
+      isProseMirror: /ProseMirror/.test(cls),
+      isTiptap: /tiptap/i.test(cls),
+      readOnly: el.getAttribute('contenteditable') === 'false' || el.readOnly === true,
+      box: box(el)
+    };
+  }
+
   /* The composer: biggest low-on-the-page editable element. */
   function findComposer() {
     var nodes = document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]');
@@ -168,7 +212,14 @@
       sidebarDesc: sidebar ? describe(sidebar.el) : 'none',
       headerDesc: header ? describe(header.el) : 'none',
       composerDesc: composer ? describe(composer) : 'none',
+      composerEl: composer,
+      composerInfo: composerInfo(composer),
       composerBox: composer ? box(composer) : null,
+
+      /* The last assistant message. Arena renders assistant turns as the
+       * elements that contain markdown; we take the last one that is not the
+       * composer's ancestor. Reported for step 3a, used by the reader below. */
+      lastReply: findLastReply(composer),
       viewport: [window.innerWidth, window.innerHeight]
     };
   }

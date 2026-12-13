@@ -217,6 +217,14 @@
           return (shown ? '<span class="ok">visible</span>' : '<span class="bad">hidden</span>') +
                  ' · panel ' + (state.hidden ? 'hidden' : 'shown');
         })()),
+        row('composer', (function () {
+          var ci = m.composerInfo;
+          if (!ci) return '<span class="bad">none</span>';
+          return ci.desc + (ci.isProseMirror ? ' <span class="ok">· ProseMirror</span>' : '');
+        })()),
+        row('reply', m.lastReply
+          ? m.lastReply.chars + ' chars · ' + m.lastReply.desc
+          : '<span class="bad">not found</span>'),
         row('attached', document.getElementById('doorstep-host') ? 'yes' : 'NO — re-attach failed'),
         '</table>',
         '<h4 style="margin-top:10px">toggle with Alt+Shift+D · debug with Alt+Shift+X</h4>'
@@ -333,6 +341,103 @@
 
     root.getElementById('dzBubbleMore').addEventListener('click', openPanel);
 
+    /* ---------- step 3a: the chat adapter ---------- */
+
+    var armBtn = root.getElementById('dzArm');
+    var readBtn = root.getElementById('dzRead');
+    var typeBtn = root.getElementById('dzType');
+    var chatRows = root.getElementById('dzChatRows');
+    var chatNote = root.getElementById('dzChatNote');
+
+    function chatRow(label, value, cls) {
+      var row = document.createElement('div');
+      row.className = 'r';
+      var b = document.createElement('b');
+      b.textContent = label;
+      var span = document.createElement('span');
+      if (cls) span.className = cls;
+      span.textContent = value;
+      row.appendChild(b);
+      row.appendChild(span);
+      return row;
+    }
+
+    function setChatRows(rows) {
+      chatRows.innerHTML = '';
+      rows.forEach(function (r) { chatRows.appendChild(chatRow(r[0], r[1], r[2])); });
+    }
+
+    function refreshChatState() {
+      var on = window.DoorstepChat.isArmed();
+      armBtn.textContent = on ? 'armed' : 'off';
+      armBtn.classList.toggle('on', on);
+      readBtn.disabled = !on;
+      typeBtn.disabled = !on;
+      var m = window.DoorstepMeasure.measure();
+      var ci = m.composerInfo;
+      setChatRows([
+        ['composer', ci ? ci.desc + (ci.isProseMirror ? ' · ProseMirror' : '') : 'none',
+          ci ? 'ok' : 'bad'],
+        ['last reply', m.lastReply ? m.lastReply.chars + ' chars' : 'not found',
+          m.lastReply ? 'ok' : 'bad'],
+        ['mode', on ? 'armed (will read + type)' : 'off', on ? 'bad' : 'ok']
+      ]);
+    }
+
+    armBtn.addEventListener('click', function () {
+      if (window.DoorstepChat.isArmed()) {
+        window.DoorstepChat.disarm();
+        chatNote.textContent = 'Disarmed. Nothing is read or typed.';
+      } else {
+        window.DoorstepChat.arm();
+        chatNote.textContent = 'Armed. Doorstep can now read the last reply and type into the composer.';
+      }
+      refreshChatState();
+      apply();
+    });
+
+    readBtn.addEventListener('click', function () {
+      chatNote.textContent = 'Waiting for the reply to stop changing…';
+      setChatRows([['reading', '…']]);
+      window.DoorstepChat.waitForReply(function (res) {
+        if (!res || !res.ok) {
+          setChatRows([
+            ['read', 'failed', 'bad'],
+            ['reason', (res && res.reason) || 'unknown', 'bad']
+          ]);
+          chatNote.textContent = res && res.reason === 'TIMEOUT'
+            ? 'No stable reply appeared within 90s. Nothing was parsed.'
+            : 'Could not read a reply.';
+          return;
+        }
+        setChatRows([
+          ['read', res.chars + ' chars', 'ok'],
+          ['starts', res.text.slice(0, 60) + (res.text.length > 60 ? '…' : '')],
+          ['note', 'reported only — not parsed, not sent']
+        ]);
+        chatNote.textContent = 'Read a complete reply. Nothing was done with it.';
+        console.log('[doorstep] last reply text:', res.text);
+      });
+    });
+
+    typeBtn.addEventListener('click', function () {
+      var msg = 'doorstep test ' + new Date().toISOString().slice(11, 19);
+      var r = window.DoorstepChat.type(msg);
+      if (!r.ok) {
+        setChatRows([['type', 'failed', 'bad'], ['reason', r.reason, 'bad']]);
+        chatNote.textContent = 'Typing failed (' + r.reason + '). The composer may reject synthetic input.';
+        return;
+      }
+      setChatRows([
+        ['typed', r.chars + ' chars', 'ok'],
+        ['via', r.via],
+        ['in box', r.preview || '(empty)']
+      ]);
+      chatNote.textContent = 'Typed into the composer but did NOT press Enter. Press send yourself.';
+    });
+
+    refreshChatState();
+
     root.getElementById('dzDbgClose').addEventListener('click', function () {
       state.debug = false;
       host.classList.remove('show-debug');
@@ -409,7 +514,10 @@
         host.classList.toggle('show-debug', state.debug);
         apply();
       },
-      panel: function () { return root; }
+      panel: function () { return root; },
+      chat: function () { return window.DoorstepChat.probe(); },
+      arm: function () { return window.DoorstepChat.arm(); },
+      disarm: function () { return window.DoorstepChat.disarm(); }
     };
 
     apply();
