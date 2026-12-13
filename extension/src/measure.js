@@ -49,6 +49,29 @@
     return best;
   }
 
+  /* Everything identifying an element, lowercased into one string. */
+  function namesOf(el) {
+    return [
+      el.className && String(el.className),
+      el.id || '',
+      el.getAttribute('data-testid') || '',
+      el.getAttribute('aria-label') || '',
+      el.getAttribute('role') || ''
+    ].join(' ').toLowerCase();
+  }
+
+  /* How much an element looks like the top bar. Positive means "header".
+   * Exposed for tests, and used to reject impostors like drag handles. */
+  function headerScore(el, r, viewportWidth) {
+    var n = namesOf(el);
+    var score = 0;
+    if (/header|topbar|top-bar|toolbar|titlebar|title-bar|nav/.test(n)) score += 10;
+    if (/drag|handle|resize|splitter|grip|separator/.test(n)) score -= 12;
+    if (r.width >= viewportWidth * 0.9) score += 3;
+    if (r.height > 32 && r.height < 74) score += 2;
+    return score;
+  }
+
   /* Arena's top bar: short, full-width, at the very top. */
   function findHeader() {
     var best = null;
@@ -60,8 +83,12 @@
       if (r.height < 30 || r.height > 80) continue;
       if (r.width < window.innerWidth * 0.5) continue;
       if (!visible(el)) continue;
-      if (!best || r.height < best.h) {
-        best = { el: el, h: Math.round(r.height) };
+
+      var score = headerScore(el, r, window.innerWidth);
+      if (score <= 0) continue;                       // impostor: skip
+      if (!best || score > best.score ||
+          (score === best.score && r.height < best.h)) {
+        best = { el: el, h: Math.round(r.height), score: score };
       }
     }
     return best;
@@ -133,7 +160,9 @@
     return {
       toggleDesc: toggle ? toggle.desc : 'none',
       toggleEl: toggle ? toggle.el : null,
-      headerH: header ? header.h : 44,
+      // Clamped: a header taller than a header is a misdetection, and a wrong
+      // top offset shifts the whole panel.
+      headerH: header ? Math.max(0, Math.min(header.h, 80)) : 52,
       sidebarW: sidebarW,
       sidebarExpanded: expanded,
       sidebarDesc: sidebar ? describe(sidebar.el) : 'none',
@@ -148,7 +177,8 @@
     measure: measure,
     describe: describe,
     /* The sidebar toggle from the most recent measurement, if any. */
-    toggle: function () { return lastToggle; }
+    toggle: function () { return lastToggle; },
+    headerScore: headerScore
   };
 })(window);
 

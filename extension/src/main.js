@@ -116,7 +116,10 @@
       // an expanded sidebar means we yield completely.
       // A manual nudge, in case the measurement is a few px off. Persisted, so
       // one correction holds across reloads. Alt+Shift+← / → adjust it.
-      var left = Math.max(0, m.sidebarW + state.nudge);
+      // Vertical and horizontal both come from measurement, clamped so a wild
+      // reading cannot push the panel off-screen.
+      var sidebarW = Math.max(0, Math.min(m.sidebarW, Math.round(window.innerWidth * 0.4)));
+      var left = Math.max(0, Math.min(sidebarW + state.nudge, window.innerWidth - w - 8));
       frame.style.left = left + 'px';
 
       // Yield to Arena's sidebar UNLESS the user has explicitly pulled the
