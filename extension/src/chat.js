@@ -22,6 +22,10 @@
 
   var armed = false;
   var watching = false;
+  var auto = false;          // run on every completed reply, without a click
+  var autoTimer = null;
+  var lastHandled = '';      // never act twice on the same reply
+  var onReply = null;        // callback set by main.js
   var lastSeen = '';
   var lastChange = 0;
   var startedAt = 0;
@@ -38,22 +42,8 @@
 
   function lastReplyText() {
     var m = global.DoorstepMeasure.measure();
-    if (!m.lastReply) return null;
-    // Re-find the element: the measurement only returns a description.
-    var prose = document.querySelectorAll('.prose, [class*="prose"], [data-message-author-role], article');
-    var composer = m.composerEl;
-    var composerRoot = composer ? (composer.closest('form, [class*="composer"], [class*="input"]') || composer) : null;
-    var best = null;
-    for (var i = 0; i < prose.length; i++) {
-      var el = prose[i];
-      if (composer && (el === composer || el.contains(composer))) continue;
-      if (composerRoot && composerRoot.contains(el)) continue;
-      var r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      if ((el.innerText || '').trim().length < 2) continue;
-      best = el;
-    }
-    return best ? (best.innerText || '').trim() : null;
+    var found = global.DoorstepMeasure.findLastReply(m.composerEl);
+    return found ? found.text : null;
   }
 
   /* Watch the last reply until it stops changing. Reports, never parses. */
@@ -176,9 +166,54 @@
 
   /* ---------- public ---------- */
 
+  /* ---------- automation ---------- */
+
+  /* Poll for a *new* assistant reply while armed and in auto mode. When one
+   * settles, hand it to whoever registered onReply — once. Nothing loops on
+   * itself: the callback decides what, if anything, to do. */
+  function startAuto() {
+    if (autoTimer) return;
+    var stable = '', since = Date.now(), lastText = '';
+
+    autoTimer = setInterval(function () {
+      if (!armed || !auto) return;
+      var found = global.DoorstepMeasure.findLastReply(
+        global.DoorstepMeasure.measure().composerEl);
+      if (!found) return;
+
+      var text = found.text;
+      if (text !== lastText) { lastText = text; since = Date.now(); return; }
+      if (text === lastHandled) return;
+      if (Date.now() - since < QUIET_MS) return;
+
+      lastHandled = text;
+      if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true });
+    }, POLL_MS);
+  }
+
+  function stopAuto() {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  }
+
   global.DoorstepChat = {
+    setAuto: function (on) {
+      auto = !!on;
+      if (auto) startAuto(); else stopAuto();
+      return auto;
+    },
+    isAuto: function () { return auto; },
+    onReply: function (fn) { onReply = fn; },
+    /* Forget the current reply, so auto mode will consider it again.
+       Needed because "last handled" would otherwise silence a re-read. */
+    reset: function () { lastHandled = ''; return true; },
     arm: function () { armed = true; log('armed'); return true; },
-    disarm: function () { armed = false; if (timer) clearInterval(timer); watching = false; return true; },
+    disarm: function () {
+      armed = false;
+      if (timer) clearInterval(timer);
+      watching = false;
+      stopAuto();
+      return true;
+    },
     isArmed: function () { return armed; },
 
     readLast: function () {

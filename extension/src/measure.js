@@ -94,29 +94,86 @@
     return best;
   }
 
-  /* Find the last assistant message.
-   * Arena uses ProseMirror for rendered assistant output too, so the composer's
-   * own classes are not a reliable signal. Strategy: take every element that
-   * looks like finished prose, discard those inside the composer's container,
-   * and keep the last. Deliberately conservative: returning null is fine. */
+  /* ------------------------------------------------------------------ *
+   * Finding the assistant's last message — and NOT the user's.
+   *
+   * Reported bug: the reader picked up the user's own prompt. Two signals
+   * separate them reliably enough without hard-coding Arena's classes:
+   *   - assistant output is rendered markdown (`.prose`, `[class*=markdown]`)
+   *   - user messages are right-aligned bubbles, assistant text is not
+   * plus explicit role attributes when the page provides them.
+   * ------------------------------------------------------------------ */
+
+  function roleOf(el) {
+    var node = el, depth = 0;
+    while (node && node !== document.body && depth < 6) {
+      var role = node.getAttribute && (node.getAttribute('data-message-author-role') ||
+                                       node.getAttribute('data-role') ||
+                                       node.getAttribute('data-author'));
+      if (role) return String(role).toLowerCase();
+      var cls = String((node.className && node.className.baseVal !== undefined
+        ? node.className.baseVal : node.className) || '').toLowerCase();
+      if (/\b(user|human|you)\b/.test(cls)) return 'user';
+      if (/\b(assistant|agent|bot|ai)\b/.test(cls)) return 'assistant';
+      node = node.parentElement; depth++;
+    }
+    return null;
+  }
+
+  /* Score an element as a candidate assistant message. */
+  function replyScore(el, role) {
+    var cls = String((el.className && el.className.baseVal !== undefined
+      ? el.className.baseVal : el.className) || '');
+    var score = 0;
+
+    if (role === 'assistant') score += 20;
+    if (role === 'user') score -= 30;
+
+    if (/\bprose\b|markdown/i.test(cls)) score += 10;
+    if (/\b(user|human|bubble|outgoing|sent)\b/i.test(cls)) score -= 15;
+
+    // Right-aligned = the user's own message in a chat UI.
+    var r = el.getBoundingClientRect();
+    var parent = el.parentElement ? el.parentElement.getBoundingClientRect() : null;
+    if (parent && parent.width > 120) {
+      var rightGap = parent.right - r.right;
+      var leftGap = r.left - parent.left;
+      if (rightGap < leftGap * 0.4 && rightGap < 40) score -= 12;  // hugging the right edge
+      if (leftGap < 40 && rightGap > parent.width * 0.25) score += 4; // ordinary left column
+    }
+
+    return score;
+  }
+
   function findLastReply(composer) {
     if (!composer) return null;
-    var prose = document.querySelectorAll('.prose, [class*="prose"], [data-message-author-role], article');
+    var candidates = document.querySelectorAll(
+      '.prose, [class*="prose"], [class*="markdown"], [data-message-author-role], [data-role], article');
     var composerRoot = composer.closest('form, [class*="composer"], [class*="input"]') || composer;
-    var best = null;
-    for (var i = 0; i < prose.length; i++) {
-      var el = prose[i];
+
+    var best = null, bestScore = 0;
+    for (var i = 0; i < candidates.length; i++) {
+      var el = candidates[i];
       if (el === composer || el.contains(composer)) continue;
       if (composerRoot && composerRoot.contains(el)) continue;
       if (!visible(el)) continue;
       var text = (el.innerText || '').trim();
       if (text.length < 2) continue;
-      best = el;                                  // last one wins
+
+      var score = replyScore(el, roleOf(el));
+      if (score <= 0) continue;
+
+      // Later elements win ties: the newest reply is last in the DOM.
+      if (score >= bestScore) { bestScore = score; best = el; }
     }
+
     if (!best) return null;
     return {
       desc: describe(best),
+      role: roleOf(best) || 'unknown',
+      score: bestScore,
       chars: (best.innerText || '').length,
+      text: (best.innerText || '').trim(),
       preview: (best.innerText || '').trim().slice(0, 120)
     };
   }
@@ -229,7 +286,10 @@
     describe: describe,
     /* The sidebar toggle from the most recent measurement, if any. */
     toggle: function () { return lastToggle; },
-    headerScore: headerScore
+    headerScore: headerScore,
+    replyScore: replyScore,
+    roleOf: roleOf,
+    findLastReply: findLastReply
   };
 })(window);
 

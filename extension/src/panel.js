@@ -146,6 +146,7 @@
     .chat-btns { display: flex; gap: 6px; }
     .chat-btns .btn { font-size: 10.5px; padding: 3px 9px; }
     .chat-btns .btn:disabled { opacity: .35; cursor: default; }
+    .chat-btns .btn.auto-on { border-color: var(--green); color: var(--green); background: transparent; }
     .chat-note { font-size: 9.5px; color: var(--faint); line-height: 1.4; }
 
     .foot {
@@ -283,7 +284,7 @@
       '  <div class="chat-rows" id="dzChatRows"></div>',
       '  <div class="chat-btns">',
       '    <button class="btn" id="dzRead" disabled>Read last reply</button>',
-      '    <button class="btn" id="dzType" disabled>Type a test</button>',
+      '    <button class="btn" id="dzAuto" disabled>Auto: off</button>',
       '  </div>',
       '  <div class="chat-note" id="dzChatNote">Arming lets Doorstep read the last reply and type into the composer. Nothing is sent anywhere.</div>',
       '</div>',

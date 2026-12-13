@@ -345,7 +345,7 @@
 
     var armBtn = root.getElementById('dzArm');
     var readBtn = root.getElementById('dzRead');
-    var typeBtn = root.getElementById('dzType');
+    var autoBtn = root.getElementById('dzAuto');
     var chatRows = root.getElementById('dzChatRows');
     var chatNote = root.getElementById('dzChatNote');
 
@@ -372,12 +372,17 @@
       armBtn.textContent = on ? 'armed' : 'off';
       armBtn.classList.toggle('on', on);
       readBtn.disabled = !on;
-      typeBtn.disabled = !on;
+      autoBtn.disabled = !on;
+      var isAuto = window.DoorstepChat.isAuto();
+      autoBtn.textContent = 'Auto: ' + (isAuto ? 'on' : 'off');
+      autoBtn.classList.toggle('auto-on', isAuto);
       var m = window.DoorstepMeasure.measure();
       var ci = m.composerInfo;
       setChatRows([
         ['composer', ci ? ci.desc + (ci.isProseMirror ? ' · ProseMirror' : '') : 'none',
           ci ? 'ok' : 'bad'],
+        ['sender', (m.lastReply && m.lastReply.role) || 'unknown',
+          m.lastReply && m.lastReply.role === 'assistant' ? 'ok' : 'bad'],
         ['last reply', m.lastReply ? m.lastReply.chars + ' chars' : 'not found',
           m.lastReply ? 'ok' : 'bad'],
         ['mode', on ? 'armed (will read + type)' : 'off', on ? 'bad' : 'ok']
@@ -420,20 +425,31 @@
       });
     });
 
-    typeBtn.addEventListener('click', function () {
-      var msg = 'doorstep test ' + new Date().toISOString().slice(11, 19);
-      var r = window.DoorstepChat.type(msg);
-      if (!r.ok) {
-        setChatRows([['type', 'failed', 'bad'], ['reason', r.reason, 'bad']]);
-        chatNote.textContent = 'Typing failed (' + r.reason + '). The composer may reject synthetic input.';
+    /* Auto mode: every time a *new* assistant reply settles, report it here.
+     * For step 3a this only prints. The daemon (step 3b) will be the consumer. */
+    window.DoorstepChat.onReply(function (res) {
+      if (!res || !res.ok) {
+        setChatRows([['auto', 'parse failed', 'bad'], ['reason', res && res.reason || 'unknown', 'bad']]);
         return;
       }
       setChatRows([
-        ['typed', r.chars + ' chars', 'ok'],
-        ['via', r.via],
-        ['in box', r.preview || '(empty)']
+        ['auto', 'new reply', 'ok'],
+        ['chars', String(res.chars)],
+        ['starts', res.text.slice(0, 60) + (res.text.length > 60 ? '…' : '')],
+        ['note', 'reported only — not parsed, not sent']
       ]);
-      chatNote.textContent = 'Typed into the composer but did NOT press Enter. Press send yourself.';
+      chatNote.textContent = 'Automatically caught a finished reply. Nothing was done with it.';
+      console.log('[doorstep] auto reply text:', res.text);
+    });
+
+    autoBtn.addEventListener('click', function () {
+      var on = !window.DoorstepChat.isAuto();
+      window.DoorstepChat.setAuto(on);
+      window.DoorstepChat.reset();          // let it notice the current reply again
+      chatNote.textContent = on
+        ? 'Auto is on: each finished reply is read and reported. Nothing is sent.'
+        : 'Auto is off. Press Read last reply to check one manually.';
+      refreshChatState();
     });
 
     refreshChatState();
