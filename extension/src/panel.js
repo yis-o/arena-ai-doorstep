@@ -135,6 +135,9 @@
       text-align: left;
     }
     .undo:hover { color: var(--ink); }
+    /* Second close affordance, at the bottom of the panel: the header X is far
+       away when you are working with the approval card. */
+    .dz-close-foot { margin-top: 2px; }
     .undo:disabled { opacity: .35; cursor: default; }
     .visited { font-size: 10px; color: var(--faint); line-height: 1.35; }
 
@@ -246,6 +249,7 @@
       '</div>',
       '<div class="foot">',
       '  <button class="undo" id="dzUndo" disabled>⟲ Undo last turn</button>',
+      '  <button class="undo dz-close-foot" id="dzCloseFoot" title="Close (Esc)">✕ Close panel</button>',
       '  <div class="visited" id="dzVisited">demo data — nothing is connected yet</div>',
       '</div>'
     ].join('\n');

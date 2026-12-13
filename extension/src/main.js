@@ -250,10 +250,14 @@
       }
     });
 
-    root.getElementById('dzClose').addEventListener('click', function () {
-      state.forced = false;
+    function closePanel() {
+      state.forced = false;   // hand control back to the layout
       apply();
-    });
+    }
+
+    // Two ways to close: the header X and the footer one (where the cursor is).
+    root.getElementById('dzClose').addEventListener('click', closePanel);
+    root.getElementById('dzCloseFoot').addEventListener('click', closePanel);
 
     // The bubble's buttons act on the same pending request as the panel's card.
     root.getElementById('dzBubbleRun').addEventListener('click', function () {
