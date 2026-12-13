@@ -1,1 +1,78 @@
-# arena-ai-doorstep
+# Doorstep
+
+**A browser extension and a small program that let an AI chat use your actual computer.**
+
+AI agents are smart, but they live in a browser tab. They can't see your files, move your folders, or run your
+scripts. Doorstep puts a panel inside the chat window — your folders on the left, the conversation in the middle —
+and gives the agent hands on the machine you're actually sitting at.
+
+> **Design status: settled, not built.** The architecture is decided and documented. No code exists yet.
+
+| | |
+|---|---|
+| **What it is** | Extension (in the chat page) + local daemon (on your PC), talking privately over native messaging |
+| **Connection** | None. No tunnel, no public URL, no open port |
+| **Read access** | The whole PC, read-only — so it can find things |
+| **Write access** | Only inside the folder you granted, or with a click |
+| **Safety** | Approvals before anything changes; undo always available |
+| **First milestone** | Read-only: one folder, no writes, no commands |
+
+---
+
+## Where to start reading
+
+| If you want… | Read |
+|---|---|
+| The 60-second version | [`docs/pitch.md`](docs/pitch.md) |
+| **What's decided and why** | [`docs/decisions.md`](docs/decisions.md) — the single source of truth |
+| **What to build, in what order** | [`docs/spec/README.md`](docs/spec/README.md) |
+| The instruction the agent is given | [`prompts/agent-preamble.md`](prompts/agent-preamble.md) |
+| How it should look | [`DESIGN.md`](DESIGN.md), mockups in `assets/` |
+| The research trail | [`docs/research/`](docs/research/) — how we got here, including dead ends |
+
+---
+
+## Mockups
+
+Reference screenshots of Arena's real UI, and what Doorstep looks like dropped into them:
+
+| File | What it shows |
+|---|---|
+| `assets/arena-reference.png` | Arena Agent Mode, sidebar open |
+| `assets/arena-reference-collapsed.png` | Arena Agent Mode, sidebar collapsed — the empty strip we occupy |
+| `assets/arena-connectors-1/2.png` | The connector menu — evidence for decision #2 |
+| `assets/doorstep-ui-collapsed.png` | **The intended product**, collapsed state |
+| `assets/doorstep-ui-mockup.png` | Wider view with the workspace panel |
+
+---
+
+## Repository layout
+
+```
+README.md              this file — the front door
+DESIGN.md              visual and interaction rules, short
+docs/
+  decisions.md         the decisions log (read this first)
+  pitch.md             one page, plain English, for a human
+  spec/                what to build: spec, protocol, milestones, open questions
+  research/            the working notes and evidence behind the decisions
+prompts/
+  agent-preamble.md    the text that teaches the chat model to use Doorstep
+assets/                mockups and reference screenshots
+```
+
+**A note on `docs/research/`:** those files are the thinking, not the plan. They contain superseded ideas
+(mailboxes, tunnels, MCP connectors) kept deliberately so nobody re-proposes them. If anything there contradicts
+`docs/decisions.md`, **decisions win**.
+
+---
+
+## Status
+
+| | |
+|---|---|
+| Architecture | ✅ settled |
+| Key unknown (does Arena accept custom tools?) | ✅ answered — no, extension it is |
+| Specification | 🟡 in progress |
+| Prototype | ⬜ not started |
+| Naming | 🟡 "Doorstep" is a working name |
