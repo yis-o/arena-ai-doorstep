@@ -515,6 +515,7 @@
     isChrome: isChrome,
     isTransient: isTransient,
     isFaded: isFaded,
+    isVisible: visible,
     looksLikeLabel: looksLikeLabel,
     findLastReply: findLastReply
   };

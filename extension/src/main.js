@@ -467,6 +467,61 @@
         }
       } catch (e) { /* reporting must never throw */ }
 
+      /* The whole transcript's anatomy, in one pass.
+       *
+       * Six releases of this step were spent guessing at wrappers from class
+       * names that are identical across the prompt, the reasoning and the
+       * answer. This walks up from EVERY visible message-ish node, records the
+       * distinct ancestor shapes, and counts how many messages each wrapper
+       * contains. A wrapper that holds exactly one message is the message
+       * block — that is the element the code should be keyed to.
+       */
+      var wrappers = null;
+      try {
+        var seen = {}, list = [];
+        var nodes = document.querySelectorAll(
+          '.prose, [class*="prose"], [class*="markdown"], [data-message-author-role], [data-role], article, [contenteditable]');
+        for (var wi = 0; wi < nodes.length; wi++) {
+          var w = nodes[wi];
+          if (!w.innerText || !w.innerText.trim()) continue;
+          var up = w, level = 0;
+          while (up && up !== document.body && level < 7) {
+            var key = up.tagName + '|' + String(up.className || '');
+            if (!seen[key]) {
+              seen[key] = true;
+              var msgs = 0;
+              try {
+                msgs = up.querySelectorAll('.prose, [class*="prose"], [class*="markdown"]').length;
+              } catch (e) { msgs = -1; }
+              if (list.length < 40) {
+                var attrs = {};
+                for (var ai = 0; ai < up.attributes.length; ai++) {
+                  var at = up.attributes[ai];
+                  if (/^(class|style)$/.test(at.name)) continue;
+                  if (/^(id|role|data-|aria-|key)/.test(at.name)) attrs[at.name] = String(at.value).slice(0, 60);
+                }
+                list.push({
+                  level: level,
+                  tag: up.tagName.toLowerCase(),
+                  cls: String(up.className || '').slice(0, 150),
+                  attrs: attrs,
+                  messagesInside: msgs,
+                  len: (up.innerText || '').trim().length,
+                  color: (function () {
+                    try { return getComputedStyle(up).color; } catch (e) { return null; }
+                  })(),
+                  bg: (function () {
+                    try { return getComputedStyle(up).backgroundColor; } catch (e) { return null; }
+                  })()
+                });
+              }
+            }
+            up = up.parentElement; level++;
+          }
+        }
+        wrappers = list;
+      } catch (e) { wrappers = null; }
+
       /* The structure around the chosen reply. Every bug in this step came
        * from inferring the DOM from class names; 25 candidates all read
        * 'div.prose.prose-pre:bg-transparent'. This prints the real thing —
@@ -535,8 +590,24 @@
           viewport: m.viewport
         },
         panel: { mode: state.mode, hidden: state.hidden, nudge: state.nudge },
+        editables: (function () {
+          try {
+            var out = [];
+            var eds = document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]');
+            for (var ei = 0; ei < eds.length && out.length < 10; ei++) {
+              var er = eds[ei].getBoundingClientRect();
+              out.push({
+                desc: window.DoorstepMeasure.describe(eds[ei]),
+                box: [Math.round(er.width), Math.round(er.height), Math.round(er.top)],
+                visible: window.DoorstepMeasure.isVisible ? window.DoorstepMeasure.isVisible(eds[ei]) : null
+              });
+            }
+            return out;
+          } catch (e) { return null; }
+        })(),
         detection: { chosen: m.lastReply ? { desc: m.lastReply.desc, chars: m.lastReply.chars } : null, stats: st, events: ev },
         candidates: cands,
+        wrappers: wrappers,
         structure: structure
       };
     }

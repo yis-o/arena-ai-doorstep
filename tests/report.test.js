@@ -37,3 +37,18 @@ console.log('\nreport tooling ok');
   t('the parent HTML is included', /parentHTML:/.test(s));
   t('structure failures never block the report', /structure is a nice-to-have, never fatal/.test(s));
 }
+
+/* --- transcript anatomy (v0.6.11) -------------------------------------- */
+{
+  const s = fs.readFileSync('extension/src/main.js','utf8');
+  const m = fs.readFileSync('extension/src/measure.js','utf8');
+  const t = (n, ok) => { if (!ok) fail++; console.log((ok?'PASS':'FAIL'), n); };
+  console.log('\n-- anatomy --');
+  t('every ancestor shape is collected', /var wrappers = null;/.test(s));
+  t('each shape records how many messages it holds', /messagesInside: msgs/.test(s));
+  t('aria\/data\/role attrs survive', /id\|role\|data-\|aria-\|key/.test(s));
+  t('colour and background per level', /bg: \(function/.test(s));
+  t('the anatomy never blocks the report', /\} catch \(e\) \{ wrappers = null; \}/.test(s));
+  t('editable nodes are listed when the composer is missing', /editables:/.test(s));
+  t('measure exposes isVisible for that list', /isVisible: visible/.test(m));
+}
