@@ -54,23 +54,25 @@ The overlay screenshot is ideal (or `__doorstep.copy()` pasted here). Specifical
 
 ## Step 3a — the chat adapter
 
-A section at the bottom of the panel. **Off by default** — press `off` to arm it.
+A section at the bottom of the panel. **Off by default** — press `off` to arm it, then `Auto: off` to turn
+automation on. It then reports every new reply by itself, with no clicks.
 
 | Control | Does |
 |---|---|
 | `off` / `armed` | the master switch. Disarmed means nothing is read and nothing is typed |
 | `Read last reply` | waits until the assistant's message stops changing (700 ms of quiet, 90 s cap), then reports its length |
-| `Type a test` | types a timestamped line into the composer — **but never presses Enter** |
+| `Auto: off/on` | automation. Armed **and** Auto on = it reports every completed reply on its own |
 
 Why so cautious: this is the first part of the project that can act on a live conversation. So it *reports* and
 *types*, and decides nothing. Reading is refused when unarmed; a timeout is reported as unknown, never as a reply.
 
 ### What to check
 
-1. Arm it → the two buttons enable
-2. Send a message and let the agent reply, then press **Read last reply** → should report a character count
-3. Press **Type a test** → text should appear in the composer, un-sent
-4. The `via` row says which strategy worked: `execCommand`, `beforeinput`, or `keys`
+1. Arm it, turn `Auto` on
+2. Send a message. Do not touch the panel.
+3. When the answer finishes streaming, the `read` row fills in by itself
+4. Send a second message — it must fire again. **`seen N found · M reported`** should count matches, not
+   everything the page contains
 
 If typing fails with `INSERT_FAILED`, the composer rejects synthetic input and we need a different approach —
 that is a real finding, not a bug to hide.
@@ -94,7 +96,7 @@ The report contains everything needed to diagnose it without a second round trip
 - which reply element was chosen, and its length
 - detection counters (`found`, `reported`, last report time)
 - the last 30 detection events
-- **every candidate element with its score and why** — chrome, label-shaped, role, and the first 50 characters
+- **every candidate element with its score and why** — chrome, transient, faded, role, and the first 50 characters
 
 No console, no shortcuts, no instructions to remember.
 

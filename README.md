@@ -76,8 +76,27 @@ assets/                mockups and reference screenshots
 | Specification | ✅ architecture, protocol, milestones |
 | Step 1 — panel demo | ✅ |
 | **Step 2 — extension on the real page** | ✅ **confirmed: stable and comfortable by daily use** |
-| Step 3 — chat adapter, then the local daemon | ⬜ next |
+| **Step 3a — chat adapter** | ✅ **confirmed: 1 report per reply, unclicked** |
+| Step 3b — the local daemon | ⬜ next |
 | Naming | 🟡 "Doorstep" is a working name |
+
+### Why step 3a took the time it did
+
+The adapter's job sounds trivial: find the assistant's last message. It is not, because **the page renders the
+answer, the model's private reasoning, and the user's own prompt with the same markup** — often literally the same
+class strings. Six releases were spent separating them, and every signal that worked came from a failure the tester
+reported:
+
+| Signal | The failure that found it |
+|---|---|
+| recency, not score | an older reply with better markdown beat the newest one |
+| `not-prose` | the user's own prompts were being read as answers |
+| a filled, narrow bubble | the prompt and the reply had identical classes; only the box differed |
+| reasoning vs answer by **colour** | both were `prose+prose-pre:bg-transparent`, character for character |
+| settle time ≥ 2 s | a prompt that was already finished looked like a completed answer |
+
+Two of those were only findable with a real report from a real session. The lesson, kept: **invented fixtures all
+passed while the live page kept failing.**
 
 ### Why step 2 took the time it did
 
