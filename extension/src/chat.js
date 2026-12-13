@@ -24,8 +24,6 @@
   var watching = false;
   var auto = false;          // run on every completed reply, without a click
   var autoTimer = null;
-  var lastHandled = '';      // signature of the message we last acted on
-  var lastId = null;         // the DOM node itself, when we have it
   var onReply = null;        // callback set by main.js
   var lastSeen = '';
   var lastChange = 0;
@@ -169,48 +167,65 @@
 
   /* ---------- automation ---------- */
 
-  /* Poll for a *new* assistant reply while armed and in auto mode. When one
-   * settles, hand it to whoever registered onReply — once. Nothing loops on
-   * itself: the callback decides what, if anything, to do. */
+  /* Rule, stated plainly: report a message node when its TEXT CHANGES and then
+   * settles. This covers every case that has bitten us:
+   *   - a repeating reply in a NEW node  → different node, nothing reported yet
+   *   - one node whose text grows       → text changed, then settles, one report
+   *   - the same node re-read           → text unchanged, no report
+   * The only case it cannot see is one node reused for byte-identical text,
+   * which no chat UI does in practice.
+   *
+   * It also keeps counters, because "it stopped working" is unanswerable from a
+   * screenshot unless the extension says what it saw. */
+  var reported = new Map();      // node -> text last reported
+  var stats = { polls: 0, candidates: 0, reports: 0, lastDesc: '', lastAt: 0 };
+  var settle = { node: null, text: '', since: 0 };
+
+  function autoTick() {
+    if (!armed || !auto) return;
+    stats.polls++;
+
+    var m = global.DoorstepMeasure.measure();
+    var found = global.DoorstepMeasure.findLastReply(m.composerEl);
+    if (!found) return;
+
+    stats.candidates++;
+    stats.lastDesc = found.desc;
+
+    var node = found.el;
+    var text = found.text;
+
+    // New node, or same node with different text → (re)start the settle clock.
+    if (settle.node !== node || settle.text !== text) {
+      settle.node = node;
+      settle.text = text;
+      settle.since = Date.now();
+      return;
+    }
+
+    // Unchanged text, still within the quiet window → keep waiting.
+    if (Date.now() - settle.since < QUIET_MS) return;
+    if (!text) return;
+
+    // Settled. Report only if this node's text is new to us.
+    if (reported.get(node) === text) return;
+
+    reported.set(node, text);
+    stats.reports++;
+    stats.lastAt = Date.now();
+
+    // Keep the map from growing without bound across a long session.
+    if (reported.size > 40) {
+      var oldest = reported.keys().next().value;
+      reported.delete(oldest);
+    }
+
+    if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true });
+  }
+
   function startAuto() {
     if (autoTimer) return;
-    var stable = '', since = Date.now(), lastText = '';
-
-    autoTimer = setInterval(function () {
-      if (!armed || !auto) return;
-      var found = global.DoorstepMeasure.findLastReply(
-        global.DoorstepMeasure.measure().composerEl);
-      if (!found) return;
-
-      /* Dedupe on the MESSAGE, not its words.
-       * Keying on text meant an agent that answers "Lorem ipsum" twice was
-       * caught once and then ignored forever. */
-      var sameNode = found.el === lastId;
-      var sig = found.text + '\u0000' + (found.role || '');
-      var text = found.text;
-
-      if (!sameNode) {
-        // A different message element: it is new even if the words repeat.
-        lastId = found.el;
-        lastText = text;
-        since = Date.now();
-        lastHandled = sig;
-        if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true, fresh: true });
-        return;
-      }
-
-      // Same node still growing: wait for it to settle, then report once more.
-      if (text !== lastText) {
-        lastText = text;
-        since = Date.now();
-        return;
-      }
-      if (sig === lastHandled) return;
-      if (Date.now() - since < QUIET_MS) return;
-
-      lastHandled = sig;
-      if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true });
-    }, POLL_MS);
+    autoTimer = setInterval(autoTick, POLL_MS);
   }
 
   function stopAuto() {
@@ -227,7 +242,19 @@
     onReply: function (fn) { onReply = fn; },
     /* Forget the current reply, so auto mode will consider it again.
        Needed because "last handled" would otherwise silence a re-read. */
-    reset: function () { lastHandled = ''; lastId = null; lastText = ''; return true; },
+    reset: function () {
+      reported.clear(); settle.node = null; settle.text = '';
+      return true;
+    },
+    stats: function () {
+      return {
+        armed: armed, auto: auto, polls: stats.polls,
+        candidates: stats.candidates, reports: stats.reports,
+        lastDesc: stats.lastDesc,
+        sinceLastReport: stats.lastAt ? Math.round((Date.now() - stats.lastAt) / 1000) : null,
+        settleFor: settle.since ? Math.round((Date.now() - settle.since)) : null
+      };
+    },
     arm: function () { armed = true; log('armed'); return true; },
     disarm: function () {
       armed = false;
@@ -237,7 +264,9 @@
       return true;
     },
     isArmed: function () { return armed; },
-    tracking: function () { return { sameNode: !!lastId, signature: lastHandled.slice(0, 40) }; },
+    tracking: function () {
+      return { candidates: stats.candidates, reports: stats.reports, desc: stats.lastDesc };
+    },
 
     readLast: function () {
       var t = lastReplyText();

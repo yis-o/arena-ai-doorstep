@@ -386,9 +386,10 @@
         ['last reply', m.lastReply ? m.lastReply.chars + ' chars' : 'not found',
           m.lastReply ? 'ok' : 'bad'],
         ['mode', on ? 'armed (will read + type)' : 'off', on ? 'bad' : 'ok'],
-        ['tracking', (function () {
-          var t = window.DoorstepChat.tracking();
-          return t.sameNode ? 'same message' : 'new message expected';
+        ['seen', (function () {
+          var st = window.DoorstepChat.stats();
+          return st.candidates + ' found · ' + st.reports + ' reported' +
+                 (st.sinceLastReport !== null ? ' · ' + st.sinceLastReport + 's ago' : '');
         })()]
       ]);
     }
