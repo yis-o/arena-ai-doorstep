@@ -1,6 +1,6 @@
 # 06 — Evidence check: the connector menu (answer: no custom URL)
 
-**What the screenshots show** (`assets/arena-connectors-1.png`, `arena-connectors-2.png`): the whole Connectors
+**What the screenshots showed** (since deleted; the finding below is what they established): the whole Connectors
 panel, scrolled top to bottom. Seventeen curated services, every one with a brand logo and a one-line description:
 
 GitHub · Drive · Docs · Notion · Gmail · Linear · Calendar · Slides · Sheets · Dropbox · Vercel · Supabase ·

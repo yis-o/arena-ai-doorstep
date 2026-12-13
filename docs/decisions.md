@@ -108,9 +108,65 @@ and refusing was over-cautious: it protected a vote nobody was casting.
 **Why never answer it.** Clicking `Да` would cast the user's opinion for them and feed Arena's evaluation with data
 they did not give. That is a different act from dismissal, and it is the line that stays.
 
-**Finding the close control, not the answers.** By label first (`Esc`, `✕`, `close`, `закрыть`); otherwise the last
-small icon button in the card. Any button whose label is a vote (`Да`, `Нет`, `yes`, `no`, 👍) or a continue action
+**Finding it.** The page publishes `data-perf-target="review"` on the card, so that is what we look for. Two earlier
+attempts failed: `[role="dialog"]` (it has no role), and the innermost ancestor holding the vote buttons (that is
+the `divide-y` list — the ✕ is in the header above it).
+
+**Finding the close control, not the answers.** By label first, matched as a substring so `Close review panel`
+counts; otherwise the small icon button nearest the card's top-right. Any button whose label is a vote (`Да`, `Нет`, `yes`, `no`, 👍) or a continue action
 (`Продолжить`, `continue`) is skipped explicitly, so a mis-identified card cannot produce a vote.
 
 **Cost accepted.** If Arena redesigns the card, the extension may stop finding the close control. It then falls
 back to dispatching Escape, and reports `closed: false` rather than pretending.
+
+---
+
+## 18. A send is proven by a new user turn, and by nothing else
+
+**Decision.** A message counts as sent only when a **new user turn containing our text** appears in the transcript.
+Everything else — an empty composer, a boolean from `dispatchEvent`, a 50 ms poll that saw no error — is reported as
+a failure and retried.
+
+**Why.** The composer empties for two opposite reasons: the message was submitted, or ProseMirror discarded text it
+never accepted. Reading an empty box cannot tell them apart. Twice the extension announced a successful send (v0.7.5
+and v0.8.2) and was wrong both times; once the user had sent the message himself, with extra words typed around the
+pasted text.
+
+**Also settled here.** `new KeyboardEvent('keydown', {keyCode: 13})` produces `keyCode: 0` — the constructor ignores
+`keyCode` and `which`, and ProseMirror keys off `keyCode`. And text inserted with `execCommand` is *rendered* by the
+editor, which is why the paste always looked like it worked; only the send was ever broken.
+
+---
+
+## 19. Chain-prompting waits for a verified send before counting a round
+
+**Decision.** The loop sends one message per *new reply*, and increments its round counter only after a send is
+confirmed by #18.
+
+**Why.** A loop built on an unverified send counts its own retries as rounds and fires prompts at a composer that
+may never submit. The order matters: the round trip had to be proven before a chain of them was safe to build.
+
+**Scope.** `Loop: N` sends the *same* prompt each round — a fixed probe, so consecutive rounds can be compared. Feeding
+each answer forward into the next prompt is a separate design, deferred until there is a real task to apply it to.
+
+---
+
+## 20. The extension closes what blocks it and never speaks for the user
+
+**Decision.** The extension may dismiss UI that is in its way (the review card, #17). It never clicks anything that
+expresses a preference, submits an evaluation, or speaks in the user's voice.
+
+**Why.** The distinction is expressing vs. clearing. Closing a card says nothing; clicking `Да` says the task went
+well. The user asked for the first three times and would never have asked for the second.
+
+---
+
+## 21. Tests that pass against an invented DOM prove nothing about the page
+
+**Decision.** Every failure in step 3a that took more than one attempt was found by a real report from the live page.
+Tests are kept, but they are treated as regression protection and as documentation of a decision — never as evidence
+that the page behaves the way the fixture does.
+
+**Why.** For six releases the fixtures all passed while the live page failed. The remedy that finally worked was
+`Copy page snapshot`: make the page describe itself, in text, so the structure does not have to be inferred from a
+symptom or a pasted fragment.

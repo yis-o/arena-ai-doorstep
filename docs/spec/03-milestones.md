@@ -2,9 +2,13 @@
 
 Each one is usable on its own. Don't start the next until the previous is boring.
 
+**Progress:** M0 done. The chat adapter ("step 3a" in the README), which M1
+assumed, is also done — reading a reply and sending one are both verified, and a
+3-round chain runs unassisted. M1's remaining half is the daemon.
+
 ---
 
-## M0 — The panel exists
+## M0 — The panel exists ✅
 
 **Goal:** prove we can own real estate on the page and survive it re-rendering.
 
@@ -24,10 +28,11 @@ re-attach is the fix; if that fails repeatedly, this milestone is where we find 
 ## M1 — It can see your folder
 
 **Goal:** read-only, one folder, end to end. **This is the real prototype.**
+*Adapter half done; daemon half is next.*
 
 **Build:**
 - daemon: config with one grant (`@site` → a real path), `list` / `search` / `read`, native messaging host
-- extension: DOM adapter (read last message, type + submit, detect completion) — Arena Direct mode first
+- extension: DOM adapter (read last message, type + submit, detect completion) — Agent Mode, which is the only mode
 - the preamble, injected as the first message of a session
 - the panel shows the real tree
 

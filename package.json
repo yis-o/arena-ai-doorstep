@@ -1,0 +1,8 @@
+{
+  "name": "doorstep",
+  "private": true,
+  "description": "Let an AI chat use your actual computer: a browser extension plus a local daemon.",
+  "scripts": {
+    "test": "for f in tests/*.test.js; do node \"$f\" || exit 1; done"
+  }
+}

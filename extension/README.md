@@ -1,7 +1,32 @@
-# Extension — step 2
+# The extension
 
-A real Chrome/Edge extension that puts the Doorstep panel on **arena.ai**. No PC daemon yet, no tool calls. This
-step answers two questions: *can we live on that page without breaking it*, and *where exactly does the panel go?*
+A Chrome/Edge MV3 extension that puts the Doorstep panel on **arena.ai**, reads
+the assistant's replies, and sends messages into the chat.
+
+No daemon yet, no tool calls. Reading and sending are verified; the daemon is the
+next milestone.
+
+## What it does, in order
+
+1. **Watches the transcript.** One report per finished reply, never the reasoning
+   rows or your own prompts.
+2. **Closes Arena's review panel** when it appears. It never answers it — `✕` and
+   `Esc` mean "not now", not "yes" or "no".
+3. **Sends.** `Follow-up: one` sends a single test message after the next reply;
+   `Loop: 3` sends one after each reply for three rounds.
+4. **Checks its own work.** A send only counts when a new user turn carrying our
+   text appears in the transcript. An empty composer proves nothing.
+
+## The panel rows
+
+| Row | Meaning |
+|---|---|
+| `composer` | the editor element found, or `none` |
+| `sender` | who the last turn came from |
+| `last reply` | size of the last reported answer |
+| `seen` | candidates found / reports made |
+| `send` | `ready`, or `blocked · no composer` |
+| `Loop: N` | rounds planned; becomes `Stop loop` while running |
 
 ## Install / update (2 minutes)
 
@@ -111,7 +136,7 @@ too small.
 will say `expanded → panel yields`. Press `Alt+Shift+D` to force it back.
 
 
-## Copy page snapshot (0.8.0)
+## Copy page snapshot
 
 `Copy page snapshot` copies the anatomy of the live page as text: the
 composer's ancestor chain, every button near it with its box and computed
@@ -122,3 +147,18 @@ label.
 It exists because guessing at markup cost more time than the adapter did. When
 something behaves unexpectedly, take a snapshot — it answers "what is actually
 there" without anyone opening devtools or pasting fragments by hand.
+
+## Tests
+
+```sh
+npm test
+```
+
+Plain node, no browser, no dependencies. The tests run the real source files and
+assert on behaviour and on the shape of the code — they are documentation of
+decisions as much as checks. `node tests/<file>.js` runs one.
+
+They cannot prove the live page works. Several times during step 3a they passed
+while the real thing failed, because the fixture disagreed with Arena. When
+something looks wrong in the browser, take a page snapshot rather than trusting
+a green test.
