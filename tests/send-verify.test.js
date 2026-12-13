@@ -1,0 +1,35 @@
+/* Reported v0.7.5: the follow-up was typed into the composer, the log said
+ * "SENT via execCommand", and the message never went anywhere. It was still
+ * sitting in the input box, and Arena's feedback card was up.
+ *
+ * Three faults, all the same fault really — believing a send worked:
+ *   1. keydown('Enter') on the editor does not send in this app
+ *   2. the send result was recorded before anything was verified
+ *   3. "SENT" was written to the log with no check at all
+ *
+ * The rule now: send, then confirm the composer is empty. Nothing else counts
+ * as success.
+ */
+const fs = require('fs');
+const chat = fs.readFileSync('extension/src/chat.js','utf8');
+const main = fs.readFileSync('extension/src/main.js','utf8');
+
+let fail = 0;
+const check = (n, ok, e) => { if (!ok) fail++; console.log((ok?'PASS':'FAIL'), n, e||''); };
+
+check('the send button is looked for', /function sendButton\(composer\)/.test(chat));
+check('a disabled send button is detected', /return \{ el: b, disabled: true \}/.test(chat));
+check('disabled means it did not send', /reason: 'SEND_DISABLED'/.test(chat));
+check('the button is clicked in preference to a keystroke', /btn\.el\.click\(\);/.test(chat));
+check('success requires the composer to be empty', /if \(!emptied\) return \{ ok: false, reason: 'STILL_IN_COMPOSER'/.test(chat));
+check('the verification is recorded as an event', /note\('send', \{ via: sent\.via, emptied: emptied \}\)/.test(chat));
+check('sendNow is the only public send path', /send: sendNow,/.test(chat));
+check('the old fire-and-forget send is gone', !/note: sent \? 'enter dispatched'/.test(chat));
+
+check('a bounced follow-up is requeued, not lost', /follow\.reason = 'WAITING_TO_SEND'/.test(chat));
+check('the stale text is cleared before retrying', /clearComposer\(\);/.test(chat));
+check('it gives up eventually', /follow\.tries < 30/.test(chat));
+check('the panel explains a retry', /Retrying — dismiss the feedback card/.test(main));
+
+if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
+console.log('\nsend verification ok');

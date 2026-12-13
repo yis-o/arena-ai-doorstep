@@ -403,9 +403,14 @@
       window.DoorstepChat.followOnce(TEST_FOLLOW_UP, function (res) {
         followBtn.textContent = 'Follow-up: one';
         followNote.style.display = 'block';
-        followNote.textContent = res.ok
-          ? 'Sent once. Waiting for the next reply.'
-          : 'Could not send: ' + res.reason;
+        if (res.ok) {
+          followNote.textContent = 'Sent once. Waiting for the next reply.';
+        } else if (res.retrying) {
+          followNote.textContent = 'Arena is not accepting the message yet (' +
+            res.reason + '). Retrying — dismiss the feedback card if it is up.';
+        } else {
+          followNote.textContent = 'Could not send: ' + res.reason;
+        }
       });
       followBtn.textContent = 'Follow-up: queued';
       followNote.style.display = 'block';

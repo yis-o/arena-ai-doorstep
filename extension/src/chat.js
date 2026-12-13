@@ -154,14 +154,96 @@
     };
   }
 
+  /* Sending. Two things went wrong here before, both reported:
+   *
+   * 1. dispatching keydown on the editor "succeeded" but sent nothing, and the
+   *    result was still recorded as SENT. The text stayed in the composer.
+   * 2. The send button may exist and be disabled (empty editor, or Arena's
+   *    feedback card taking over), so finding a button is not enough.
+   *
+   * So: try the button, else the key; then CHECK that the composer actually
+   * emptied. Reporting success without verifying is how a failure gets
+   * mistaken for a success. */
+  function sendButton(composer) {
+    var scope = composer.closest('form, [class*="composer"], [class*="input"]')
+             || (composer.parentElement && composer.parentElement.parentElement)
+             || composer;
+    var btns = scope.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var label = (b.getAttribute('aria-label') || b.title || b.textContent || '').toLowerCase();
+      var isSend = /send|submit/.test(label) ||
+                   (b.querySelector && b.querySelector('svg[class*="arrow"], svg[data-send]'));
+      if (!isSend) continue;
+      if (b.disabled) return { el: b, disabled: true };
+      return { el: b, disabled: false };
+    }
+    return null;
+  }
+
   function pressEnter() {
     var m = global.DoorstepMeasure.measure();
     var el = m.composerEl;
-    if (!el) return false;
+    if (!el) return { ok: false, reason: 'NO_COMPOSER' };
+
+    var btn = sendButton(el);
+    if (btn && btn.disabled) {
+      // Arena greys out Send while it thinks the message cannot go.
+      note('send', { result: 'send button disabled' });
+      return { ok: false, reason: 'SEND_DISABLED' };
+    }
+    if (btn) {
+      btn.el.click();
+      return { ok: true, via: 'button' };
+    }
+
     var opts = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
     el.dispatchEvent(new KeyboardEvent('keydown', opts));
     el.dispatchEvent(new KeyboardEvent('keyup', opts));
-    return true;
+    return { ok: true, via: 'enter' };
+  }
+
+  /* Empty the editor without leaving our text behind in it. */
+  function clearComposer() {
+    try {
+      var m = global.DoorstepMeasure.measure();
+      var el = m.composerEl;
+      if (!el) return;
+      el.focus();
+      var sel = document.getSelection();
+      var r = document.createRange();
+      r.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      var ok = false;
+      try { ok = document.execCommand('delete'); } catch (e) { ok = false; }
+      if (!ok) {
+        try { document.execCommand('selectAll'); document.execCommand('delete'); } catch (e) {}
+      }
+    } catch (e) { /* best effort */ }
+  }
+
+  function composerEmpty() {
+    try {
+      var m = global.DoorstepMeasure.measure();
+      var el = m.composerEl;
+      if (!el) return true;
+      return !(el.innerText || '').trim();
+    } catch (e) { return true; }
+  }
+
+  /* Send, then confirm. Nothing downstream may assume a send worked. */
+  function sendNow(text) {
+    var typed = typeIntoComposer(text);
+    if (!typed.ok) return { ok: false, reason: typed.reason || 'INSERT_FAILED' };
+
+    var sent = pressEnter();
+    if (!sent.ok) return { ok: false, reason: sent.reason };
+
+    var emptied = composerEmpty();
+    note('send', { via: sent.via, emptied: emptied });
+    if (!emptied) return { ok: false, reason: 'STILL_IN_COMPOSER', via: sent.via };
+    return { ok: true, via: sent.via };
   }
 
   /* ---------- public ---------- */
@@ -327,22 +409,38 @@
       return;
     }
 
-    var res = typeIntoComposer(text);
-    if (!res.ok) {
+    var res = sendNow(text);
+
+    /* Arena's feedback card can disable Send, or the send can bounce because
+     * the editor is not ready. Either way the message is still sitting in the
+     * composer, so put the follow-up back in the queue and try again shortly
+     * instead of losing it. The text is cleared first so it cannot pile up. */
+    if (!res.ok && (res.reason === 'SEND_DISABLED' || res.reason === 'STILL_IN_COMPOSER')) {
+      clearComposer();
+      follow.tries++;
+      follow.reason = 'WAITING_TO_SEND';
+      if (follow.tries < 30) {
+        note('follow-up', { result: 'retrying', reason: res.reason, tries: follow.tries });
+        if (follow.onDone) follow.onDone({ ok: false, reason: 'WAITING_TO_SEND', retrying: true });
+        return;                            // still queued; the next tick retries
+      }
+      note('follow-up', { result: 'gave up', reason: res.reason });
       follow.text = null;
-      follow.reason = res.reason || 'INSERT_FAILED';
-      note('follow-up', { result: 'typing failed', reason: follow.reason });
+      follow.reason = 'GAVE_UP_' + res.reason;
       if (follow.onDone) follow.onDone({ ok: false, reason: follow.reason });
       return;
     }
 
-    var sent = pressEnter();
-    follow.sent++;
     follow.text = null;                   // one shot: never resend
-    follow.reason = sent ? 'SENT' : 'ENTER_FAILED';
+    if (res.ok) {
+      follow.sent++;
+      follow.reason = 'SENT';
+    } else {
+      follow.reason = res.reason || 'SEND_FAILED';
+    }
     note('follow-up', { result: follow.reason, via: res.via, chars: text.length });
     log('follow-up', follow.reason, 'via', res.via);
-    if (follow.onDone) follow.onDone({ ok: sent, reason: follow.reason, via: res.via });
+    if (follow.onDone) follow.onDone({ ok: res.ok, reason: follow.reason, via: res.via });
   }
 
   function startAuto() {
@@ -430,11 +528,12 @@
       if (!this.canType()) return { ok: false, reason: 'NO_COMPOSER' };
       return typeIntoComposer(text);
     },
-    send: function (text) {
-      var r = typeIntoComposer(text);
-      if (!r.ok) return r;
-      var sent = pressEnter();
-      return { ok: sent, typed: r.chars, via: r.via, note: sent ? 'enter dispatched' : 'ENTER_FAILED' };
+    send: sendNow,
+    sendButton: function () {
+      var m = global.DoorstepMeasure.measure();
+      if (!m.composerEl) return null;
+      var b = sendButton(m.composerEl);
+      return b ? { found: true, disabled: b.disabled } : { found: false };
     },
 
     /* Diagnostic: what the adapter can see, without touching anything. */
