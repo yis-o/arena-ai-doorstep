@@ -258,7 +258,87 @@
     return score;
   }
 
+
+  /* ---------- structured path (Arena, v0.7.0) ----------
+   *
+   * The transcript has real handles, confirmed from a live report:
+   *
+   *   <div id="chat-message-UUID" data-agent-transcript-message="true"
+   *        data-chat-message-id="UUID">        <- one turn
+   *     <div data-user-message-layout="true">   <- present ONLY on the user's turn
+   *     <div data-state="closed">               <- Radix accordion = reasoning/tool rows
+   *
+   * Everything below is a fallback for a page that does not have these. On
+   * Arena it is not used, and the scoring heuristics stop mattering.
+   */
+
+  var TURN = '[data-agent-transcript-message]';
+  var USER_TURN = '[data-user-message-layout]';
+  var ACCORDION = '[data-state]';
+
+  /* Read a turn's text, skipping accordion subtrees (reasoning, tool rows).
+   * Deliberately not innerText: this must not depend on layout or on the
+   * element being attached, and it has to be testable outside a browser. */
+  function textOf(node, skipAccordions) {
+    if (node.nodeType === 3) return node.nodeValue || '';
+    if (node.nodeType !== 1) return '';
+    var tag = node.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG') return '';
+    if (skipAccordions && node.hasAttribute && node.hasAttribute('data-state')) return '';
+    var inner = '';
+    for (var i = 0; i < node.childNodes.length; i++) {
+      inner += textOf(node.childNodes[i], skipAccordions);
+    }
+    return /^(P|DIV|LI|BR|PRE|H[1-6]|BLOCKQUOTE|TR)$/.test(tag) ? '\n' + inner + '\n' : inner;
+  }
+
+  function cleanText(raw) {
+    return String(raw || '')
+      .replace(/\r/g, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  /* The newest assistant turn on an Arena transcript, or null. */
+  function findTurn() {
+    var turns = document.querySelectorAll(TURN);
+    if (!turns.length) return null;
+    for (var i = turns.length - 1; i >= 0; i--) {
+      var t = turns[i];
+      // A turn carrying the user's own layout is the user's turn, not the reply.
+      if (t.querySelector && t.querySelector(USER_TURN)) continue;
+      if (!visible(t)) continue;
+      return t;
+    }
+    return null;
+  }
+
+  function describeTurn(turn) {
+    var id = turn.getAttribute('data-chat-message-id') || turn.id || '';
+    return 'turn#' + String(id).slice(0, 8);
+  }
+
   function findLastReply(composer) {
+    /* 0. Structured path. If the page publishes turn boundaries, use them:
+     *    no scoring, no colour, no timing — just "the last turn that is not
+     *    the user's". This is the path Arena takes. */
+    var turn = findTurn();
+    if (turn) {
+      var ttext = cleanText(textOf(turn, true));
+      if (ttext) {
+        return {
+          el: turn,
+          desc: describeTurn(turn),
+          role: 'assistant',
+          score: 100,
+          chars: ttext.length,
+          text: ttext,
+          preview: ttext.slice(0, 120)
+        };
+      }
+    }
+
     /* The composer is only used to SKIP the input box. When it is missing —
      * which happens while the feedback card is up, its own editor counts as a
      * contenteditable and `visible()` rejects it — refusing to work at all

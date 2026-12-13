@@ -242,7 +242,12 @@
      * Age was tried (v0.6.6) and it is the wrong question: a 488-character
      * answer that streamed for 1.9 s was rejected for missing a 2 s floor by
      * 59 ms, while a prompt that sat there for a minute would have passed. */
-    if (settle.changes < 2) {
+    /* On a structured transcript the turn is authoritative: a new message has
+     * its own element with its own id, so "we watched it grow" is not needed.
+     * A 50-character answer can render in one frame and is still an answer.
+     * The growth rule stays for the fallback path only. */
+    var structured = (found.role === 'assistant' && /^turn#/.test(found.desc || ''));
+    if (!structured && settle.changes < 2) {
       reported.set(node, text);
       note('skip', { why: 'was already finished when seen', chars: text.length });
       return;
