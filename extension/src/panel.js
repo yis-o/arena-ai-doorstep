@@ -294,6 +294,7 @@
       '  </div>',
       '  <div class="chat-note" id="dzFollowNote" style="display:none"></div>',
       '  <div class="chat-note" id="dzChatNote">Watching for new replies. Nothing is sent anywhere.</div>',
+      '  <div class="btns" style="margin-top:6px"><button class="btn" id="dzSnapshot">Copy page snapshot</button></div>',
       '</div>',
       '<div class="foot">',
       '  <button class="undo" id="dzUndo" disabled>⟲ Undo last turn</button>',

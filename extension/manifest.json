@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Doorstep (prototype)",
-  "version": "0.7.9",
+  "version": "0.8.0",
   "description": "A panel beside the chat that lets an AI agent work on your real computer. Prototype: UI + inspection only.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -22,6 +22,7 @@
         "src/measure.js",
         "src/panel.js",
         "src/chat.js",
+        "src/snapshot.js",
         "src/main.js"
       ],
       "run_at": "document_idle",

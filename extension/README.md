@@ -109,3 +109,16 @@ too small.
 
 **Panel vanished after a second.** Usually Arena's sidebar opened (or we misdetected it as expanded). The overlay
 will say `expanded → panel yields`. Press `Alt+Shift+D` to force it back.
+
+
+## Copy page snapshot (0.8.0)
+
+`Copy page snapshot` copies the anatomy of the live page as text: the
+composer's ancestor chain, every button near it with its box and computed
+style, the review panel's markup, the last five transcript turns, every
+published `data-*` attribute on the page, and every visible button with its
+label.
+
+It exists because guessing at markup cost more time than the adapter did. When
+something behaves unexpectedly, take a snapshot — it answers "what is actually
+there" without anyone opening devtools or pasting fragments by hand.

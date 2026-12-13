@@ -633,6 +633,23 @@
     copyBtn.textContent = 'Copy report';
     copyBtn.style.fontSize = '10.5px';
     copyBtn.style.padding = '3px 9px';
+    var snapBtn = root.getElementById('dzSnapshot');
+    if (snapBtn) {
+      snapBtn.addEventListener('click', function () {
+        var text = '';
+        try { text = window.DoorstepSnapshot.snapshot(); }
+        catch (e) { text = 'snapshot failed: ' + (e && e.stack || e); }
+        var done = function () {
+          snapBtn.textContent = 'Copied ✓';
+          setTimeout(function () { snapBtn.textContent = 'Copy page snapshot'; }, 1500);
+        };
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(text).then(done, function () { console.log(text); done(); });
+        } else { console.log(text); done(); }
+        console.log('[doorstep] snapshot:\n' + text);
+      });
+    }
+
     copyBtn.addEventListener('click', function () {
       var text = JSON.stringify(buildReport(), null, 2);
       var done = function () { copyBtn.textContent = 'Copied ✓'; setTimeout(function () { copyBtn.textContent = 'Copy report'; }, 1500); };
