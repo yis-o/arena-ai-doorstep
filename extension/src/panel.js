@@ -137,7 +137,9 @@
       box-shadow: 0 6px 20px rgba(0,0,0,.35);
       font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     }
-    .show-pill .pill { display: flex; }
+    /* The 'show-pill' class lives on the HOST element, which is outside this
+       shadow root. Only :host() can see it. */
+    :host(.show-pill) .pill { display: flex; }
 
     /* ---------- debug overlay ---------- */
     .dbg {
@@ -148,7 +150,7 @@
       color: var(--dim); padding: 10px 12px 46px; display: none;
       z-index: 2147483002;
     }
-    .show-debug .dbg { display: block; }
+    :host(.show-debug) .dbg { display: block; }
     .dbg h4 { margin: 0 0 6px; font-size: 10.5px; color: var(--ink); letter-spacing: .06em; }
     .dbg table { border-collapse: collapse; width: 100%; max-width: 900px; }
     .dbg td { padding: 1px 10px 1px 0; vertical-align: top; white-space: nowrap; }
@@ -161,7 +163,7 @@
       background: var(--raise2); border: 1px solid var(--line); border-radius: 6px;
       color: var(--ink); padding: 5px 11px; cursor: pointer;
     }
-    .show-debug .dbg-close { display: block; }
+    :host(.show-debug) .dbg-close { display: block; }
   `;
 
   function build() {

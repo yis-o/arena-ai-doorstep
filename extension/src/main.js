@@ -102,6 +102,7 @@
       state.hidden = m.sidebarExpanded;
       frame.classList.toggle('hidden', state.hidden);
       host.classList.toggle('show-pill', state.hidden);
+      syncPill(state.hidden);
 
       // Keep the debug table current.
       if (state.debug) renderDebug(m, w, left);
@@ -126,6 +127,11 @@
                  '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + p.bg +
                  ';margin-left:6px;vertical-align:middle"></span>';
         })()),
+        row('pill', (function () {
+          var shown = pill && getComputedStyle(pill).display !== 'none';
+          return (shown ? '<span class="ok">visible</span>' : '<span class="bad">hidden</span>') +
+                 ' · panel ' + (state.hidden ? 'hidden' : 'shown');
+        })()),
         row('attached', document.getElementById('doorstep-host') ? 'yes' : 'NO — re-attach failed'),
         '</table>',
         '<h4 style="margin-top:10px">toggle with Alt+Shift+D · debug with Alt+Shift+X</h4>'
@@ -140,6 +146,14 @@
       state.hidden = h;
       frame.classList.toggle('hidden', h);
       host.classList.toggle('show-pill', h);
+      syncPill(h);
+    }
+
+    /* Belt and braces. The :host(.show-pill) rule is what should show the pill,
+     * but a CSS regression there is silent and confusing, so we also drive the
+     * style inline. If these two ever disagree, the inline value wins. */
+    function syncPill(show) {
+      if (pill) pill.style.display = show ? 'flex' : 'none';
     }
 
     /* ---------- wiring ---------- */
@@ -168,6 +182,7 @@
       state.hidden = false;
       frame.classList.remove('hidden');
       host.classList.remove('show-pill');
+      syncPill(false);
     });
 
     root.getElementById('dzDbgClose').addEventListener('click', function () {
