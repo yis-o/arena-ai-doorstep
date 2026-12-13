@@ -775,6 +775,7 @@
       },
       panel: function () { return root; },
       chat: function () { return window.DoorstepChat.probe(); },
+      dismissFeedback: function () { return window.DoorstepMeasure.dismissFeedback(); },
       report: function () { return buildReport(); },
       arm: function () { return window.DoorstepChat.arm(); },
       disarm: function () { return window.DoorstepChat.disarm(); }

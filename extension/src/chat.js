@@ -301,9 +301,22 @@
     } catch (e) { return ''; }
   }
 
+  var dismissed = 0;
+
   function autoTick() {
     if (!armed || !auto) return;
     stats.polls++;
+
+    /* Arena's feedback card blocks the composer after every reply. Clear it
+     * before anything else wants to read or type. Closing it answers nothing —
+     * see decisions.md #17. */
+    try {
+      var d = global.DoorstepMeasure.dismissFeedback();
+      if (d && d.found) {
+        dismissed++;
+        if (d.closed) note('feedback', { result: 'closed', via: d.via });
+      }
+    } catch (e) { /* the card is not worth a crash */ }
 
     var m = global.DoorstepMeasure.measure();
     var found = global.DoorstepMeasure.findLastReply(m.composerEl);
@@ -489,7 +502,8 @@
         lastDesc: stats.lastDesc,
         sinceLastReport: stats.lastAt ? Math.round((Date.now() - stats.lastAt) / 1000) : null,
         settleFor: settle.since ? Math.round((Date.now() - settle.since)) : null,
-      seenChanges: settle.changes
+      seenChanges: settle.changes,
+      cardsClosed: dismissed
       };
     },
     /* Arming must not report history. Everything already on screen when the

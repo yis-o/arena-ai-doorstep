@@ -399,6 +399,69 @@
     return parts.join('\n\n');
   }
 
+  /* ---------- dismissing Arena's feedback card ----------
+   *
+   * It appears after every reply and takes over the composer, which blocks
+   * typing. Closing it answers NOTHING: ✕ and Esc are "not now", not "Да"
+   * or "Нет". So dismissing it is not casting a vote on the user's behalf —
+   * it is the same as the user pressing Esc, which they would do anyway.
+   *
+   * What we still never do: click any answer inside it.
+   */
+  var VOTE = /^(да|нет|yes|no|👍|👎|thumbs?)/i;
+  var CONTINUE = /(продолжить|продолжай|continue|keep going|resume)/i;
+
+  function feedbackCard() {
+    var candidates = document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog, [aria-modal="true"]');
+    for (var i = candidates.length - 1; i >= 0; i--) {
+      var c = candidates[i];
+      if (!visible(c)) continue;
+      var txt = (c.innerText || '');
+      if (!/выполнен|success|done well|rate|оцен|feedback|продолжить|continue/i.test(txt)) continue;
+      // Must be small: a whole-page dialog is not a feedback card.
+      var r = c.getBoundingClientRect();
+      if (r.width > 900 || r.height > 700) continue;
+      return c;
+    }
+    return null;
+  }
+
+  /* Find the card's own close control: a button labelled Esc/✕/Close, or the
+   * last unlabelled icon button in the header row. Never a vote button. */
+  function closeControl(card) {
+    var btns = card.querySelectorAll('button');
+    var fallback = null;
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var label = ((b.getAttribute('aria-label') || '') + ' ' +
+                   (b.title || '') + ' ' +
+                   (b.innerText || '')).trim();
+      if (VOTE.test(label) || CONTINUE.test(label)) continue;
+      if (/^(esc|✕|×|x|close|dismiss|закрыть)/i.test(label) || /\besc\b/i.test(label)) return b;
+      var r = b.getBoundingClientRect();
+      if (r.width > 0 && r.width < 40 && r.height < 40) fallback = b;
+    }
+    return fallback;
+  }
+
+  /* Returns what happened, so the panel can say it rather than pretend. */
+  function dismissFeedback() {
+    var card = feedbackCard();
+    if (!card) return { found: false };
+    var btn = closeControl(card);
+    if (btn) {
+      try { btn.click(); } catch (e) {}
+      return { found: true, via: 'button', closed: !feedbackCard() };
+    }
+    // No close control found: send Escape, exactly what the card advertises.
+    try {
+      var t = card;
+      t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+    } catch (e) {}
+    return { found: true, via: 'escape', closed: !feedbackCard() };
+  }
+
   function describeTurn(turn) {
     var id = turn.getAttribute('data-chat-message-id') || turn.id || '';
     return 'turn#' + String(id).slice(0, 8);
@@ -682,6 +745,8 @@
     isChrome: isChrome,
     isTransient: isTransient,
     stripStatusRows: stripStatusRows,
+    feedbackCard: feedbackCard,
+    dismissFeedback: dismissFeedback,
     answerText: answerText,
     isFaded: isFaded,
     isVisible: visible,

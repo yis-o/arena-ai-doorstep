@@ -96,17 +96,21 @@ is — everything else is added on top of something already working.
 
 ---
 
-## 17. We do not dismiss Arena's UI, including its feedback card
+## 17. We close Arena's feedback card, and never answer it
 
-**Decision.** The extension never closes, hides, suppresses or auto-answers Arena's own prompts — the
-"was this task done well?" card, dialogs, banners. We classify them and ignore them. We also never swallow the
-keystrokes that drive them: our `Escape` handler stops propagation only when it acts, so the page keeps its own.
+**Decision.** The card that asks "was this task done well?" after every reply is dismissed automatically — its ✕ /
+Esc, nothing else. It is never answered: `Да`, `Нет` and `Продолжить работу` are never clicked by the extension.
 
-**Why.** Two reasons. It re-renders, so anything hidden returns and the attempt becomes a periodic bug. And
-suppressing a product's feedback mechanism is the kind of behaviour that gets an extension removed outright.
+**Why dismiss it at all.** It takes over the composer, which blocks typing, which blocks everything. Closing it
+answers nothing — ✕ and Esc mean "not now", exactly what the user would do. The user asked for this three times,
+and refusing was over-cautious: it protected a vote nobody was casting.
 
-**The tempting alternative, and why it is not tempting.** Auto-pressing "Continue working" / "Да" looks like a
-convenience. It is a vote cast in the user's name on a question Arena asked the user — and it would feed Arena's
-own evaluation with data the user did not give.
+**Why never answer it.** Clicking `Да` would cast the user's opinion for them and feed Arena's evaluation with data
+they did not give. That is a different act from dismissal, and it is the line that stays.
 
-**Cost accepted.** Extra clicks. The card appears after every reply.
+**Finding the close control, not the answers.** By label first (`Esc`, `✕`, `close`, `закрыть`); otherwise the last
+small icon button in the card. Any button whose label is a vote (`Да`, `Нет`, `yes`, `no`, 👍) or a continue action
+(`Продолжить`, `continue`) is skipped explicitly, so a mis-identified card cannot produce a vote.
+
+**Cost accepted.** If Arena redesigns the card, the extension may stop finding the close control. It then falls
+back to dispatching Escape, and reports `closed: false` rather than pretending.
