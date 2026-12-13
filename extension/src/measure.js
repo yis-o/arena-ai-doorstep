@@ -411,37 +411,59 @@
   var VOTE = /^(да|нет|yes|no|👍|👎|thumbs?)/i;
   var CONTINUE = /(продолжить|продолжай|continue|keep going|resume)/i;
 
+  /* Find the feedback card WITHOUT assuming it is a dialog.
+   *
+   * v0.7.7 looked for [role="dialog"] and friends. It found nothing — the card
+   * is rendered inline in the transcript, replaces the composer, and carries no
+   * role at all. Result: cardsClosed stayed 0 while the card sat on screen
+   * blocking every send.
+   *
+   * So: locate it by what it contains — the vote buttons. Two or more of them
+   * sharing an ancestor means that ancestor is the card. */
   function feedbackCard() {
-    var candidates = document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog, [aria-modal="true"]');
-    for (var i = candidates.length - 1; i >= 0; i--) {
-      var c = candidates[i];
-      if (!visible(c)) continue;
-      var txt = (c.innerText || '');
-      if (!/выполнен|success|done well|rate|оцен|feedback|продолжить|continue/i.test(txt)) continue;
-      // Must be small: a whole-page dialog is not a feedback card.
-      var r = c.getBoundingClientRect();
-      if (r.width > 900 || r.height > 700) continue;
-      return c;
+    var all = document.querySelectorAll('button, [role="button"]');
+    var votes = [];
+    for (var i = 0; i < all.length; i++) {
+      var b = all[i];
+      if (!visible(b)) continue;
+      var label = ((b.innerText || '') + ' ' + (b.getAttribute('aria-label') || '')).trim();
+      if (label.length > 40) continue;
+      if (VOTE.test(label) || CONTINUE.test(label)) votes.push(b);
+    }
+    if (votes.length < 2) return null;
+
+    // Walk up from the first vote until the ancestor holds at least two votes.
+    var node = votes[0].parentElement;
+    for (var d = 0; d < 8 && node && node !== document.body; d++) {
+      var inside = 0;
+      for (var v = 0; v < votes.length; v++) if (node.contains(votes[v])) inside++;
+      if (inside >= 2) {
+        var r = node.getBoundingClientRect();
+        if (r.width > 0 && r.width < 1000 && r.height < 800) return node;
+      }
+      node = node.parentElement;
     }
     return null;
   }
 
-  /* Find the card's own close control: a button labelled Esc/✕/Close, or the
-   * last unlabelled icon button in the header row. Never a vote button. */
+  /* Find the card's close control: Esc / ✕ / Close. Never a vote. */
   function closeControl(card) {
-    var btns = card.querySelectorAll('button');
-    var fallback = null;
+    var btns = card.querySelectorAll('button, [role="button"]');
+    var best = null, bestRight = -1;
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
-      var label = ((b.getAttribute('aria-label') || '') + ' ' +
-                   (b.title || '') + ' ' +
-                   (b.innerText || '')).trim();
+      var label = ((b.innerText || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' +
+                   (b.title || '')).trim();
+      if (!label) label = '';
       if (VOTE.test(label) || CONTINUE.test(label)) continue;
-      if (/^(esc|✕|×|x|close|dismiss|закрыть)/i.test(label) || /\besc\b/i.test(label)) return b;
+      if (/^(esc|✕|×|x|close|dismiss|закрыть)$/i.test(label) || /\besc\b/i.test(label)) return b;
+      // Otherwise remember the small control nearest the top-right corner.
       var r = b.getBoundingClientRect();
-      if (r.width > 0 && r.width < 40 && r.height < 40) fallback = b;
+      if (r.width > 0 && r.width < 46 && r.height < 46) {
+        if (r.right > bestRight) { bestRight = r.right; best = b; }
+      }
     }
-    return fallback;
+    return best;
   }
 
   /* Returns what happened, so the panel can say it rather than pretend. */
@@ -453,10 +475,8 @@
       try { btn.click(); } catch (e) {}
       return { found: true, via: 'button', closed: !feedbackCard() };
     }
-    // No close control found: send Escape, exactly what the card advertises.
     try {
-      var t = card;
-      t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+      card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true }));
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, which: 27, bubbles: true }));
     } catch (e) {}
     return { found: true, via: 'escape', closed: !feedbackCard() };

@@ -165,15 +165,22 @@
    * emptied. Reporting success without verifying is how a failure gets
    * mistaken for a success. */
   function sendButton(composer) {
-    var scope = composer.closest('form, [class*="composer"], [class*="input"]')
-             || (composer.parentElement && composer.parentElement.parentElement)
-             || composer;
-    var btns = scope.querySelectorAll('button');
+    /* Walk up from the editor until an ancestor actually holds buttons. The
+     * composer's wrapper classes are Tailwind utilities, so matching on
+     * "composer"/"input" finds nothing — that is why v0.7.6 fell through to the
+     * keystroke, which does not send in this app. */
+    var scope = composer;
+    for (var up = 0; up < 7 && scope; up++) {
+      if (scope.querySelectorAll('button').length) break;
+      scope = scope.parentElement;
+    }
+    var btns = scope && scope.querySelectorAll ? scope.querySelectorAll('button') : [];
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
       var label = (b.getAttribute('aria-label') || b.title || b.textContent || '').toLowerCase();
-      var isSend = /send|submit/.test(label) ||
-                   (b.querySelector && b.querySelector('svg[class*="arrow"], svg[data-send]'));
+      var isSend = /send|submit|отправ/.test(label) ||
+                   (b.querySelector && b.querySelector('svg[class*="arrow"], svg[data-send]')) ||
+                   (b.getAttribute('type') === 'submit');
       if (!isSend) continue;
       if (b.disabled) return { el: b, disabled: true };
       return { el: b, disabled: false };

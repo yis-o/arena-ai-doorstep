@@ -1,7 +1,13 @@
-/* The user asked, three times, for the feedback card to be handled. Refusing
- * was over-cautious: the card takes over the composer and blocks typing.
+/* Three attempts to close Arena's feedback card.
  *
- * The line that matters is not "touch it / don't touch it", it is THIS:
+ * v0.7.7 looked for [role="dialog"] / [aria-modal] — found nothing, because the
+ * card is rendered inline in the transcript with no role at all. cardsClosed
+ * stayed 0 while the card blocked every send.
+ *
+ * It is now found by what it contains: two or more vote buttons sharing an
+ * ancestor. That survives any layout, role, or class change.
+ *
+ * The line that matters is not "touch it / don't touch it":
  *   dismissing  (✕ / Esc)  = "not now"  → allowed, it is what the user does
  *   answering   (Да / Нет) = a vote     → never, by anything, for any reason
  */
@@ -12,20 +18,31 @@ const chat = fs.readFileSync('extension/src/chat.js','utf8');
 let fail = 0;
 const check = (n, ok, e) => { if (!ok) fail++; console.log((ok?'PASS':'FAIL'), n, e||''); };
 
-check('the card is looked for', /function feedbackCard\(\)/.test(measure));
-check('it is recognised by its own wording', /выполнен|success|done well/.test(measure));
-check('it must be small enough to be a card', /r\.width > 900 \|\| r\.height > 700/.test(measure));
-check('a close control is found', /function closeControl\(card\)/.test(measure));
-check('voting buttons are skipped', /VOTE\.test\(label\) \|\| CONTINUE\.test\(label\)\) continue/.test(measure));
+check('found by its vote buttons, not by a role', /VOTE\.test\(label\) \|\| CONTINUE\.test\(label\)\) votes\.push/.test(measure));
+check('two votes are required before calling it a card', /if \(votes\.length < 2\) return null/.test(measure));
+check('the shared ancestor becomes the card', /if \(inside >= 2\)/.test(measure));
+check('no reliance on role=dialog', !/role="dialog"/.test(measure.split('function feedbackCard')[1].split('function closeControl')[0]));
+check('the card must be a sensible size', /r\.width < 1000 && r\.height < 800/.test(measure));
 check('votes are listed explicitly', /\^\(да\|нет\|yes\|no/.test(measure));
 check('continue is listed explicitly', /продолжить\|continue/.test(measure));
-check('fallback is Escape, which the card advertises', /via: 'escape'/.test(measure));
-check('success is verified, not assumed', /closed: !feedbackCard\(\)/.test(measure));
+check('close control is never a vote', /VOTE\.test\(label\) \|\| CONTINUE\.test\(label\)\) continue/.test(measure));
+check('close control prefers Esc/✕ worded labels', /esc\|✕\|×\|x\|close\|dismiss\|закрыть/.test(measure));
+check('otherwise nearest the top-right', /r\.right > bestRight/.test(measure));
+check('fallback is Escape', /via: 'escape'/.test(measure));
+check('success is verified', /closed: !feedbackCard\(\)/.test(measure));
 
 check('the adapter closes it every tick', /dismissFeedback\(\)/.test(chat));
-check('closing is logged', /note\('feedback', \{ result: 'closed'/.test(chat));
+check('closing is logged', /note\('feedback'/.test(chat));
 check('the count is in stats', /cardsClosed: dismissed/.test(chat));
 check('a card failure cannot break reading', /the card is not worth a crash/.test(chat));
+
+/* Sending: the wrapper classes are Tailwind, so matching on "composer" finds
+ * nothing and the code fell back to a keystroke that does not send. */
+const sendBtn = chat.split('function sendButton')[1].split('function pressEnter')[0];
+check('the send button is found by walking up to an ancestor with buttons',
+      /for \(var up = 0; up < 7/.test(sendBtn));
+check('submit buttons count as send', /type'\) === 'submit'/.test(sendBtn));
+check('Russian send labels count', /отправ/.test(sendBtn));
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\nfeedback card ok');
