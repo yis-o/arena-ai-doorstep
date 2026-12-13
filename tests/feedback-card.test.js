@@ -24,7 +24,7 @@ check('the shared ancestor becomes the card', /if \(inside >= 2\)/.test(measure)
 check('no reliance on role=dialog', !/role="dialog"/.test(measure.split('function feedbackCard')[1].split('function closeControl')[0]));
 check('the card must be a sensible size', /r\.width < 1000 && r\.height < 800/.test(measure));
 check('votes are listed explicitly', /\^\(да\|нет\|yes\|no/.test(measure));
-check('continue is listed explicitly', /продолжить\|continue/.test(measure));
+check('continue is listed explicitly', measure.indexOf('CONTINUE = /(продолжить') > -1);
 check('close control is never a vote', /VOTE\.test\(label\) \|\| CONTINUE\.test\(label\)\) continue/.test(measure));
 check('close control prefers Esc/✕ worded labels', /esc\|✕\|×\|x\|close\|dismiss\|закрыть/.test(measure));
 check('otherwise nearest the top-right', /r\.right > bestRight/.test(measure));
