@@ -17,6 +17,7 @@
   'use strict';
 
   var QUIET_MS = 700;        // text must be stable this long to count as finished
+  var MIN_STABLE_MS = 2000;  // an answer takes at least this long to arrive
   var POLL_MS = 150;
   var HARD_MS = 90000;       // give up rather than wait forever
 
@@ -224,6 +225,16 @@
 
     // Settled. Report only if this node's text is new to us.
     if (reported.get(node) === text) return;
+
+    /* A real answer streams. Text that appeared and was already finished is a
+     * prompt, a reasoning flash, or a re-render — not a reply. This is what
+     * stops a 54-character prompt being handed on as an answer. */
+    var lifetime = Date.now() - settle.since;
+    if (lifetime < MIN_STABLE_MS) {
+      reported.set(node, text);
+      note('skip', { why: 'too fast to be a reply', chars: text.length, ms: lifetime });
+      return;
+    }
 
     // Never report the text that is sitting in the composer: that is the
     // user's own words on their way back into the chat.

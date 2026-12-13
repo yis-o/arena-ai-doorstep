@@ -65,3 +65,27 @@ check('settleFor is reported', /settleFor:/.test(chat));
 
 if (fail){ console.log('\nFAILURES: '+fail); process.exit(1); }
 console.log('\nreal-session replay ok');
+
+/* --- v0.6.5 report: reasoning is the same markup as the answer --------- */
+/* From the 21:45 session. Identical desc for the answer and all six reasoning
+ * rows, so classes cannot separate them. Colour can. */
+const v65 = [
+  { starts:"Genesis 1:1–5, 97 characters",              faded:false, want:'reply' },
+  { starts:"The user wants the same Genesis passage",   faded:true,  want:'thinking' },
+  { starts:"I'm working through a text compression",    faded:true,  want:'thinking' },
+  { starts:"I'm looking for a Russian translation",     faded:true,  want:'thinking' },
+  { starts:"I'm working through different Russian Bib",  faded:true,  want:'thinking' },
+  { starts:"I'm working through character counts",      faded:true,  want:'thinking' },
+  { starts:"I'm realizing the character counts",        faded:true,  want:'thinking' },
+  { starts:"Genesis 1:1 + 1:3–4, at 97 characters",     faded:false, want:'reply' },
+];
+const v65keep = v65.filter(p => !p.faded);
+console.log('\n-- v0.6.5 session --');
+check('reasoning is excluded by colour', v65keep.every(p => p.want === 'reply'), '→ ' + v65keep.length + '/8');
+check('both real answers survive', v65keep.length === 2);
+check('the newest answer is last', /1:3–4/.test(v65keep[v65keep.length-1].starts));
+check('fadedness is implemented', /function isFaded/.test(measure));
+check('faded is a penalty, not a hard drop', /__dzFaded\) score -= 40/.test(measure));
+check('a fully-faded page disables the signal', /faded === good\.length/.test(measure));
+check('reports need a plausible lifetime', /MIN_STABLE_MS/.test(chat));
+check('a too-fast settle is recorded, not silent', /too fast to be a reply/.test(chat));

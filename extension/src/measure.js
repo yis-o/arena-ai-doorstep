@@ -160,6 +160,23 @@
     return m ? [+m[1], +m[2], +m[3]] : null;
   }
 
+  /* Reasoning text is drawn dimmer than the answer. In the reported page the
+   * two had IDENTICAL classes (prose + prose-pre:bg-transparent), so no class
+   * rule can ever separate them — but the answer was full-strength text and
+   * the thinking was faded. Compare against the page's own body colour rather
+   * than a guessed number, and only when it is unambiguous. */
+  function isFaded(el) {
+    try {
+      var base = rgbOf(getComputedStyle(document.body).color);
+      var own = rgbOf(getComputedStyle(el).color);
+      if (!base || !own) return false;
+      var lumBase = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
+      var lumOwn = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
+      if (lumBase < 30) return false;                 // page colour is unusable
+      return lumOwn < lumBase * 0.78;                 // clearly faded = reasoning
+    } catch (e) { return false; }
+  }
+
   /* A filename or single token with no sentence structure is almost always an
    * attachment label rather than a reply. Prefer real prose when we have it. */
   function looksLikeLabel(text) {
@@ -204,6 +221,7 @@
     if (isChrome(el)) score -= 25;
     if (isTransient(el)) score -= 60;          // thinking rows, run rows
     if (el.__dzBubble) score -= 40;            // a chat bubble = the user's
+    if (el.__dzFaded) score -= 40;             // dim text = reasoning, not the answer
     var own = (el.innerText || '').trim();
     if (looksLikeLabel(own)) score -= 20;
     if (own.length > 80) score += 5;             // real replies are longer than chips
@@ -277,6 +295,21 @@
         for (var u = 0; u < good.length; u++) good[u].__dzBubble = false;
       }
       good = good.filter(function (e) { return replyScore(e, roleOf(e)) > 0; });
+      if (!good.length) return null;
+
+      /* 1c. Faded text is reasoning. Same guard as the bubble pass: if every
+       *     surviving candidate is faded, the page has a low-contrast theme and
+       *     the signal means nothing — ignore it rather than return nothing. */
+      var faded = 0;
+      for (var q = 0; q < good.length; q++) {
+        good[q].__dzFaded = isFaded(good[q]);
+        if (good[q].__dzFaded) faded++;
+      }
+      if (faded === good.length) {
+        for (var q2 = 0; q2 < good.length; q2++) good[q2].__dzFaded = false;
+      } else if (faded) {
+        good = good.filter(function (e) { return !e.__dzFaded; });
+      }
       if (!good.length) return null;
     } catch (e) { /* geometry unavailable: fall through unfiltered */ }
 
@@ -458,6 +491,7 @@
     roleOf: roleOf,
     isChrome: isChrome,
     isTransient: isTransient,
+    isFaded: isFaded,
     looksLikeLabel: looksLikeLabel,
     findLastReply: findLastReply
   };
