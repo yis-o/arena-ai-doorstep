@@ -104,6 +104,12 @@
       host.classList.toggle('show-pill', state.hidden);
       syncPill(state.hidden);
 
+      // The pill must not hide behind Arena's own chrome. If its sidebar is
+      // open, sit to the right of it; otherwise a small offset from the edge.
+      // (Sidebar open === panel hidden === the pill's only moment to matter.)
+      var pillLeft = m.sidebarW > 0 ? m.sidebarW + 12 : 12;
+      pill.style.left = pillLeft + 'px';
+
       // Keep the debug table current.
       if (state.debug) renderDebug(m, w, left);
       return m;
@@ -127,6 +133,7 @@
                  '<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:' + p.bg +
                  ';margin-left:6px;vertical-align:middle"></span>';
         })()),
+        row('pill at', 'left ' + pill.style.left + ' · bottom 12px'),
         row('pill', (function () {
           var shown = pill && getComputedStyle(pill).display !== 'none';
           return (shown ? '<span class="ok">visible</span>' : '<span class="bad">hidden</span>') +
@@ -153,7 +160,14 @@
      * but a CSS regression there is silent and confusing, so we also drive the
      * style inline. If these two ever disagree, the inline value wins. */
     function syncPill(show) {
-      if (pill) pill.style.display = show ? 'flex' : 'none';
+      if (!pill) return;
+      pill.style.display = show ? 'flex' : 'none';
+      if (show) {
+        var waiting = !card.hidden;
+        pillText.textContent = waiting ? '1 approval' : 'idle';
+        var dotEl = root.getElementById('dzPillDot');
+        if (dotEl) dotEl.className = 'dot ' + (waiting ? 'waiting' : 'idle');
+      }
     }
 
     /* ---------- wiring ---------- */

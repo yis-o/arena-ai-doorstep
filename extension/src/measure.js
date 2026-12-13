@@ -184,6 +184,10 @@
       bg: str(bg),
       raise: str(mix(bg, ink, light ? 0.05 : 0.045)),
       raise2: str(mix(bg, ink, light ? 0.09 : 0.075)),
+      // The pill floats over OTHER surfaces (Arena's sidebar, the chat), so it
+      // needs to separate from them, not just from the canvas. Hence a stronger
+      // lift than the panel's own surfaces.
+      lift: str(mix(bg, ink, light ? 0.10 : 0.16)),
       line: str(mix(bg, ink, light ? 0.12 : 0.10)),
       text: str(fg),
       dim: str(mix(fg, bg, 0.42)),

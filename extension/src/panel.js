@@ -131,12 +131,18 @@
     .pill {
       position: fixed; left: 12px; bottom: 12px;
       display: none; align-items: center; gap: 6px;
-      background: var(--raise); border: 1px solid var(--line); border-radius: 999px;
+      /* A stronger surface than the panel: this floats over OTHER elements
+         (Arena's sidebar, the chat) and must stay legible on all of them. */
+      background: var(--lift); border: 1px solid var(--line); border-radius: 999px;
       padding: 5px 11px 5px 9px; font-size: 11.5px; color: var(--ink);
-      cursor: pointer; z-index: 2147483001;
-      box-shadow: 0 6px 20px rgba(0,0,0,.35);
+      cursor: pointer; z-index: 2147483647;
+      box-shadow: 0 6px 22px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.25);
       font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      white-space: nowrap;
     }
+    .pill:hover { filter: brightness(1.15); }
+    .pill .txt { color: var(--ink); }
+    .pill .sub { color: var(--dim); }
     /* The 'show-pill' class lives on the HOST element, which is outside this
        shadow root. Only :host() can see it. */
     :host(.show-pill) .pill { display: flex; }
@@ -204,7 +210,9 @@
     var pill = document.createElement('button');
     pill.className = 'pill';
     pill.id = 'dzPill';
-    pill.innerHTML = '<span class="dot waiting" id="dzPillDot"></span><span id="dzPillText">1 approval</span>';
+    pill.innerHTML = '<span class="dot waiting" id="dzPillDot"></span>' +
+                     '<span class="txt" id="dzPillText">1 approval</span>' +
+                     '<span class="sub" id="dzPillWhere">@site</span>';
 
     var dbg = document.createElement('div');
     dbg.className = 'dbg';
@@ -235,6 +243,7 @@
       el.style.setProperty('--bg', p.bg);
       el.style.setProperty('--raise', p.raise);
       el.style.setProperty('--raise2', p.raise2);
+      el.style.setProperty('--lift', p.lift || p.raise2);
       el.style.setProperty('--line', p.line);
       el.style.setProperty('--ink', p.text);
       el.style.setProperty('--dim', p.dim);
