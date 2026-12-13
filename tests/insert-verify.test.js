@@ -21,7 +21,7 @@ const btn  = chat.split('function isSendish')[1].split('function pressEnter')[0]
 
 check('ProseMirror itself is asked first', /tried\.push\('pm'\)/.test(type));
 check('it goes through a transaction', /view\.dispatch\(view\.state\.tr/.test(type));
-check('a real selection is made before execCommand', /selectAllIn\(el\)/.test(type));
+check('a real selection is made before execCommand', /r\.collapse\(false\)/.test(type) || /selectAllIn\(el\)/.test(type));
 check('per-character input is the last resort', /tried\.push\('keys'\)/.test(type));
 check('every route is measured by reading the editor back',
       /if \(\(el\.innerText \|\| ''\)\.trim\(\)\) return done\(/.test(type));

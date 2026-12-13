@@ -149,6 +149,7 @@
     /* 0 — ProseMirror's own API. This is the only route that keeps the editor's
      * document state in step with the DOM. */
     var view = pmView(el);
+    lastPm = !!(view && view.dispatch && view.state);
     if (view && view.dispatch && view.state && view.state.schema) {
       tried.push('pm');
       try {
@@ -162,8 +163,18 @@
 
     /* 1 — the browser's own editing command, with a real selection. */
     tried.push('execCommand');
-    selectAllIn(el);
-    try { document.execCommand('selectAll', false, null); } catch (e) {}
+    /* Careful: document.execCommand('selectAll') selects the ENTIRE document,
+     * not just the editor, and the insertText that follows replaces whatever is
+     * selected. Collapse to the end of the editor instead. */
+    try {
+      el.focus();
+      var sel = document.getSelection();
+      var r = document.createRange();
+      r.selectNodeContents(el);
+      r.collapse(false);                 // caret at the end, nothing selected
+      sel.removeAllRanges();
+      sel.addRange(r);
+    } catch (e) {}
     try { document.execCommand('insertText', false, text); } catch (e) {}
     if ((el.innerText || '').trim()) return done('execCommand');
 
@@ -329,12 +340,40 @@
       r.selectNodeContents(el);
       sel.removeAllRanges();
       sel.addRange(r);
-      var ok = false;
-      try { ok = document.execCommand('delete'); } catch (e) { ok = false; }
-      if (!ok) {
-        try { document.execCommand('selectAll'); document.execCommand('delete'); } catch (e) {}
+      /* Never execCommand('selectAll') here: that selects the whole PAGE, and
+       * the delete that follows would take the transcript with it. The range
+       * above already selects only the editor's contents. */
+      try { document.execCommand('delete'); } catch (e) {}
+      if (!composerEmpty()) {
+        try {
+          var view = pmView(el);
+          if (view && view.dispatch && view.state) {
+            view.dispatch(view.state.tr.delete(0, view.state.doc.content.size));
+          }
+        } catch (e2) {}
       }
     } catch (e) { /* best effort */ }
+  }
+
+  /* Is the composer empty? Compare against the text we are checking for, not
+   * against "empy" in the abstract.
+   *
+   * Read from the ProseMirror view when there is one. `innerText` on a
+   * contenteditable is not a reliable account of the editor's contents — it is
+   * the DOM, and this whole episode is about the DOM and the editor disagreeing. */
+  function composerText(el) {
+    var view = pmView(el);
+    if (view && view.state && view.state.doc) {
+      try { return view.state.doc.textBetween(0, view.state.doc.content.size, '\n', ' '); } catch (e) {}
+    }
+    try { return el.innerText || ''; } catch (e) { return ''; }
+  }
+
+  function composerStillHolds(el, text) {
+    var got = norm(composerText(el));
+    var want = norm(text);
+    if (!want) return !!got;
+    return got.indexOf(want.slice(0, Math.min(40, want.length))) !== -1;
   }
 
   function composerEmpty() {
@@ -342,7 +381,7 @@
       var m = global.DoorstepMeasure.measure();
       var el = m.composerEl;
       if (!el) return true;
-      return !(el.innerText || '').trim();
+      return !norm(composerText(el));
     } catch (e) { return true; }
   }
 
@@ -398,16 +437,16 @@
    * time to re-render. If it does not, the text was written behind ProseMirror's
    * back and got discarded — typing "succeeded" and produced nothing. */
   function insertSurvives(el, text, cb) {
-    var want = norm(text).slice(0, 40);
     var waited = 0;
     (function check() {
-      var got = norm(el.innerText || '');
-      if (want && got.indexOf(want) === -1) {
+      /* Still there? Keep waiting for the settle window to pass — the point is
+       * to catch a LATER re-render discarding it, not to grab it once. */
+      if (!composerStillHolds(el, text)) {
         cb({ ok: false, reason: 'TEXT_REJECTED' });
         return;
       }
       waited += SEND_VERIFY_STEP;
-      if (waited >= TYPE_SETTLE_MS) { cb({ ok: true }); return; }
+      if (waited >= TYPE_SETTLE_MS) { cb({ ok: true, text: composerText(el) }); return; }
       setTimeout(check, SEND_VERIFY_STEP);
     })();
   }
@@ -429,7 +468,13 @@
       }
       note('insert', { via: typed.via, chars: typed.chars, result: 'held' });
 
+      var heldBefore = composerStillHolds(el, text);
+      var atPress = buttonsNear(el);
       var sent = pressEnter();
+      note('press', {
+        via: sent.via, heldBefore: heldBefore, pm: lastPm,
+        buttons: atPress
+      });
       if (!sent.ok) { onDone({ ok: false, reason: sent.reason }); return; }
 
       var waited = 0;
@@ -459,6 +504,31 @@
         setTimeout(verify, SEND_VERIFY_STEP);
       })();
     });
+  }
+
+  /* What is actually clickable around the composer at the exact moment there is
+   * text in it. Every send question so far was asked of a snapshot taken later,
+   * when the box was empty again — which is why the answer kept being "no
+   * button". */
+  function buttonsNear(el) {
+    try {
+      var scope = composerScope(el);
+      var btns = scope.querySelectorAll('button');
+      var out = [];
+      for (var i = 0; i < btns.length && i < 8; i++) {
+        var b = btns[i];
+        var label = ((b.getAttribute('aria-label') || '') + '|' +
+                     (b.title || '') + '|' +
+                     (b.innerText || '').trim()).replace(/\s+/g, ' ');
+        out.push({
+          label: label.slice(0, 40),
+          type: b.getAttribute('type'),
+          disabled: !!b.disabled,
+          aria: b.getAttribute('aria-disabled')
+        });
+      }
+      return out;
+    } catch (e) { return null; }
   }
 
   function userTurnCount() {
@@ -637,6 +707,7 @@
    * feedback card removes it — so this retries for a while instead of failing
    * on the first tick, and gives up with a reason rather than silently. */
   var sending = false;
+  var lastPm = null;          // was ProseMirror reachable on the last insert?
 
   function attemptFollowUp() {
     var text = follow.text;

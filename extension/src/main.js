@@ -414,8 +414,10 @@
           followNote.textContent = 'The composer emptied but no message appeared — ' +
             'that is not a send. Retrying with the send button.';
         } else if (res.reason === 'TEXT_REJECTED') {
-          followNote.textContent = 'The editor discarded the text (it renders it but ' +
-            'does not keep it). Not a send.';
+          followNote.textContent = 'The editor discarded the text after it was pasted. Not a send.';
+        } else if (res.reason === 'STILL_IN_COMPOSER') {
+          followNote.textContent = 'The text is still in the box — the press did nothing. ' +
+            'Copy the report: it records what buttons existed at that moment.';
         } else {
           followNote.textContent = 'Could not send: ' + res.reason;
         }
