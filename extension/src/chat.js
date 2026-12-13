@@ -17,7 +17,7 @@
   'use strict';
 
   var QUIET_MS = 700;        // text must be stable this long to count as finished
-  var MIN_STABLE_MS = 2000;  // an answer takes at least this long to arrive
+  var MIN_STABLE_MS = 2000;  // legacy floor, kept only for the settle check
   var POLL_MS = 150;
   var HARD_MS = 90000;       // give up rather than wait forever
 
@@ -180,7 +180,7 @@
    * screenshot unless the extension says what it saw. */
   var reported = new Map();      // node -> text last reported
   var stats = { polls: 0, candidates: 0, reports: 0, lastDesc: '', lastAt: 0 };
-  var settle = { node: null, text: '', since: 0, first: 0 };
+  var settle = { node: null, text: '', since: 0, first: 0, changes: 0 };
   var events = [];               // ring buffer of what detection actually saw
   var lastDesc = '';
 
@@ -218,10 +218,12 @@
       // RESTART first only when the message NODE changes. Text inside one node
       // changes with every streamed chunk — treating that as "new" is exactly
       // the bug that reset the age clock and blocked every reply.
+      if (settle.node !== node) settle.changes = 0;   // a different message
       if (settle.node !== node || !settle.first) settle.first = Date.now();
       settle.node = node;
       settle.text = text;
       settle.since = Date.now();
+      settle.changes++;
       return;
     }
 
@@ -232,13 +234,17 @@
     // Settled. Report only if this node's text is new to us.
     if (reported.get(node) === text) return;
 
-    /* A real answer streams. Text that appeared and was already finished is a
-     * prompt, a reasoning flash, or a re-render — not a reply. This is what
-     * stops a 54-character prompt being handed on as an answer. */
-    var lifetime = Date.now() - (settle.first || settle.since);
-    if (lifetime < MIN_STABLE_MS) {
+    /* A real answer STREAMS: we watch its text grow. Text that was already
+     * complete the first time we saw it is a prompt, a reasoning flash, or a
+     * message that predates the arm.
+     *
+     * The signal is therefore "did we ever see it change", not "how old is it".
+     * Age was tried (v0.6.6) and it is the wrong question: a 488-character
+     * answer that streamed for 1.9 s was rejected for missing a 2 s floor by
+     * 59 ms, while a prompt that sat there for a minute would have passed. */
+    if (settle.changes < 2) {
       reported.set(node, text);
-      note('skip', { why: 'too fast to be a reply', chars: text.length, ms: lifetime });
+      note('skip', { why: 'was already finished when seen', chars: text.length });
       return;
     }
 
@@ -295,7 +301,8 @@
         candidates: stats.candidates, reports: stats.reports,
         lastDesc: stats.lastDesc,
         sinceLastReport: stats.lastAt ? Math.round((Date.now() - stats.lastAt) / 1000) : null,
-        settleFor: settle.since ? Math.round((Date.now() - settle.since)) : null
+        settleFor: settle.since ? Math.round((Date.now() - settle.since)) : null,
+      seenChanges: settle.changes
       };
     },
     arm: function () { armed = true; note('armed'); log('armed'); return true; },
