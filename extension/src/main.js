@@ -344,6 +344,8 @@
     /* ---------- step 3a: the chat adapter ---------- */
 
     var readBtn = root.getElementById('dzRead');
+    var followBtn = root.getElementById('dzFollow');
+    var followNote = root.getElementById('dzFollowNote');
     var chatRows = root.getElementById('dzChatRows');
     var chatNote = root.getElementById('dzChatNote');
 
@@ -381,6 +383,34 @@
 
       ]);
     }
+
+    /* One follow-up after the next answer. Deliberately one: this is an
+     * experiment about whether Agent Mode accepts a typed message, not a loop. */
+    var TEST_FOLLOW_UP = 'Doorstep follow-up test. Reply with exactly: FOLLOW-UP OK';
+    followBtn.addEventListener('click', function () {
+      if (window.DoorstepChat.followUp().queued) {
+        window.DoorstepChat.cancelFollowUp();
+        followBtn.textContent = 'Follow-up: one';
+        followNote.style.display = 'block';
+        followNote.textContent = 'Cancelled. Nothing will be sent.';
+        return;
+      }
+      if (!window.DoorstepChat.canType()) {
+        followNote.style.display = 'block';
+        followNote.textContent = 'No composer right now — Arena\'s feedback card is in the way. Dismiss it and press again.';
+        return;
+      }
+      window.DoorstepChat.followOnce(TEST_FOLLOW_UP, function (res) {
+        followBtn.textContent = 'Follow-up: one';
+        followNote.style.display = 'block';
+        followNote.textContent = res.ok
+          ? 'Sent once. Waiting for the next reply.'
+          : 'Could not send: ' + res.reason;
+      });
+      followBtn.textContent = 'Follow-up: queued';
+      followNote.style.display = 'block';
+      followNote.textContent = 'Will send one message after the next reply arrives.';
+    });
 
     readBtn.addEventListener('click', function () {
       chatNote.textContent = 'Waiting for the reply to stop changing…';

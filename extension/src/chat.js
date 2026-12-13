@@ -182,6 +182,11 @@
   var stats = { polls: 0, candidates: 0, reports: 0, lastDesc: '', lastAt: 0 };
   var settle = { node: null, text: '', since: 0, first: 0, changes: 0 };
   var events = [];               // ring buffer of what detection actually saw
+
+  /* One follow-up, sent once, after the next reply lands. This is the smallest
+   * possible version of chained prompting: enough to learn whether Agent Mode
+   * accepts a message typed for it, without committing to a loop. */
+  var follow = { text: null, sent: 0, reason: null, tries: 0 };
   var lastDesc = '';
 
   function note(kind, extra) {
@@ -298,6 +303,46 @@
     }
 
     if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true });
+
+    if (follow.text) attemptFollowUp();
+  }
+
+  /* Try to send the queued follow-up. The composer can be missing — Arena's
+   * feedback card removes it — so this retries for a while instead of failing
+   * on the first tick, and gives up with a reason rather than silently. */
+  function attemptFollowUp() {
+    var text = follow.text;
+    if (!text) return;
+
+    var m = global.DoorstepMeasure.measure();
+    if (!m.composerEl) {
+      follow.tries++;
+      follow.reason = 'WAITING_FOR_COMPOSER';
+      if (follow.tries > 40) {            // ~40s at the poll interval
+        follow.text = null;
+        follow.reason = 'NO_COMPOSER';
+        note('follow-up', { result: 'gave up: no composer' });
+        if (follow.onDone) follow.onDone({ ok: false, reason: 'NO_COMPOSER' });
+      }
+      return;
+    }
+
+    var res = typeIntoComposer(text);
+    if (!res.ok) {
+      follow.text = null;
+      follow.reason = res.reason || 'INSERT_FAILED';
+      note('follow-up', { result: 'typing failed', reason: follow.reason });
+      if (follow.onDone) follow.onDone({ ok: false, reason: follow.reason });
+      return;
+    }
+
+    var sent = pressEnter();
+    follow.sent++;
+    follow.text = null;                   // one shot: never resend
+    follow.reason = sent ? 'SENT' : 'ENTER_FAILED';
+    note('follow-up', { result: follow.reason, via: res.via, chars: text.length });
+    log('follow-up', follow.reason, 'via', res.via);
+    if (follow.onDone) follow.onDone({ ok: sent, reason: follow.reason, via: res.via });
   }
 
   function startAuto() {
@@ -320,6 +365,16 @@
     /* Forget the current reply, so auto mode will consider it again.
        Needed because "last handled" would otherwise silence a re-read. */
     baseline: function () { baseline(); return reported.size; },
+    /* Queue exactly one follow-up to be typed and sent after the next reply. */
+    followOnce: function (text, onDone) {
+      follow = { text: String(text || ''), sent: 0, reason: null, tries: 0, onDone: onDone || null };
+      note('follow-up', { result: 'queued', chars: follow.text.length });
+      return { queued: true, chars: follow.text.length };
+    },
+    cancelFollowUp: function () { follow.text = null; follow.reason = 'CANCELLED'; return true; },
+    followUp: function () {
+      return { queued: !!follow.text, sent: follow.sent, reason: follow.reason, tries: follow.tries };
+    },
     canType: function () {
       try {
         return !!(global.DoorstepMeasure.measure().composerEl);
