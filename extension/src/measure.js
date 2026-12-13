@@ -167,13 +167,29 @@
    * than a guessed number, and only when it is unambiguous. */
   function isFaded(el) {
     try {
-      var base = rgbOf(getComputedStyle(document.body).color);
+      /* Compare against the TEXT colour the page uses, not the body colour.
+       * In the reported session body colour was rgb(244,240,235) while the
+       * reply's own prose used rgb(224,221,215) — only 0.96 of body, so
+       * nothing ever cleared a 0.78 threshold and every reasoning row was
+       * accepted as an answer. Anchoring to body was the bug. */
+      var base = null;
+      try {
+        if (global.DoorstepTheme && global.DoorstepTheme.palette) {
+          base = rgbOf(global.DoorstepTheme.palette().text);
+        }
+      } catch (e) { base = null; }
+      if (!base) base = rgbOf(getComputedStyle(document.body).color);
+
       var own = rgbOf(getComputedStyle(el).color);
       if (!base || !own) return false;
+
       var lumBase = 0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2];
       var lumOwn = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
       if (lumBase < 30) return false;                 // page colour is unusable
-      return lumOwn < lumBase * 0.78;                 // clearly faded = reasoning
+
+      /* Reasoning is drawn clearly faded — 0.65–0.80 of the text colour in the
+       * sessions seen so far. 0.86 sits above the reply (0.96) and below it. */
+      return (lumOwn / lumBase) < 0.86;
     } catch (e) { return false; }
   }
 
@@ -221,7 +237,7 @@
     if (isChrome(el)) score -= 25;
     if (isTransient(el)) score -= 60;          // thinking rows, run rows
     if (el.__dzBubble) score -= 40;            // a chat bubble = the user's
-    if (el.__dzFaded) score -= 40;             // dim text = reasoning, not the answer
+    if (el.__dzFaded) score -= 60;             // dim text = reasoning, not the answer
     var own = (el.innerText || '').trim();
     if (looksLikeLabel(own)) score -= 20;
     if (own.length > 80) score += 5;             // real replies are longer than chips
@@ -243,10 +259,17 @@
   }
 
   function findLastReply(composer) {
-    if (!composer) return null;
+    /* The composer is only used to SKIP the input box. When it is missing —
+     * which happens while the feedback card is up, its own editor counts as a
+     * contenteditable and `visible()` rejects it — refusing to work at all
+     * means no reply can be read during the one moment the user is most
+     * likely to look. So: read anyway, just without the exclusion. */
+    var hadComposer = !!composer;
     var candidates = document.querySelectorAll(
       '.prose, [class*="prose"], [class*="markdown"], [data-message-author-role], [data-role], article');
-    var composerRoot = composer.closest('form, [class*="composer"], [class*="input"]') || composer;
+    var composerRoot = composer
+      ? (composer.closest('form, [class*="composer"], [class*="input"]') || composer)
+      : null;
     var all = document.querySelectorAll('body *');
 
     /* 1. Collect every element that plausibly is an assistant message and
@@ -256,7 +279,7 @@
     var good = [];
     for (var i = 0; i < candidates.length; i++) {
       var el = candidates[i];
-      if (el === composer || el.contains(composer)) continue;
+      if (hadComposer && (el === composer || el.contains(composer))) continue;
       if (composerRoot && composerRoot.contains(el)) continue;
       if (!visible(el)) continue;
       if (isChrome(el)) continue;
