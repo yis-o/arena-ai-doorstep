@@ -1,61 +1,71 @@
 # Extension — step 2
 
 A real Chrome/Edge extension that puts the Doorstep panel on **arena.ai**. No PC daemon yet, no tool calls. This
-step answers one question: *can we live on that page without breaking it?*
+step answers two questions: *can we live on that page without breaking it*, and *where exactly does the panel go?*
 
-## Install (2 minutes)
+## Install / update (2 minutes)
 
 1. Chrome or Edge → `chrome://extensions` (Edge: `edge://extensions`)
 2. Turn on **Developer mode** (top-right toggle)
-3. Click **Load unpacked**
-4. Select the folder `extension/` — the one containing `manifest.json`
-5. Open <https://arena.ai/agent> and reload the page
+3. **Load unpacked** → select the folder `extension/` — the one containing `manifest.json`
+4. Open <https://arena.ai/agent>
+5. **After any code change: click the ⟳ reload icon on the extension card, then reload the tab.**
 
-You should see the panel on the left, with the file tree and a `RUN THIS?` card.
+## Controls
 
-## What to try
-
-| Action | Expected |
+| Keys | Does |
 |---|---|
-| `Run` / `Skip` | card disappears, a demo line updates at the bottom |
-| `Undo last turn` | becomes enabled after `Run`, then disables again |
-| `Alt+Shift+D` | panel hides → a pill appears bottom-left |
-| Click the pill | panel comes back |
-| Reload the page | panel comes back on its own |
-| Your own sidebar toggle | **does the panel hide?** — right now only `Alt+Shift+D` does it |
+| `Alt+Shift+D` | show / hide the panel |
+| `Alt+Shift+X` | show / hide the measurement overlay |
+| `Alt+Shift+←` / `→` | nudge the panel 8 px left / right (remembered) |
+
+Console helpers: `__doorstep.report()`, `__doorstep.copy()`, `__doorstep.nudge(12)`, `__doorstep.measure()`.
+
+## How positioning works
+
+Nothing is hard-coded. On load and on every layout change the extension measures:
+
+- **header height** — the panel starts *below* Arena's top bar, so it never covers it
+- **sidebar width** — the panel starts *after* Arena's sidebar
+- **expanded or collapsed** — a thin rail (≈48 px) means "collapsed, show the panel"; anything wider means Arena's
+  own sidebar is open, so ours **yields entirely** (decision #6) and a pill appears instead
+
+If the result is a few pixels off, nudge it. The value is stored and reapplied on every reload.
+
+## What to look at after loading
+
+1. **Does the panel sit clear of Arena's sidebar and header?** It should start just right of the rail and just
+   below the top bar.
+2. **Press `Alt+Shift+X`.** The overlay shows the boxes we detected:
+   - `header` — the element name and height we found
+   - `sidebar` — name, width, and whether we think it's collapsed or expanded
+   - `composer` — the input box we found
+   - `attached` — `yes` means our host survived the page's re-render
+3. **Open Arena's own sidebar.** The panel should vanish and the pill appear.
+4. **Click the pill.** The panel should come back over the top.
 
 ## What I need from you
 
-The inspector. Open the console (`F12` → Console) on the Arena page and run:
+The overlay screenshot is ideal (or `__doorstep.copy()` pasted here). Specifically:
 
-```js
-__doorstep.copy()
-```
-
-That copies a JSON report. Paste it here. It tells me:
-
-- what the composer element actually is (`textarea`? `contenteditable`? which class?)
-- what assistant messages look like in the DOM
-- how wide Arena's sidebar is
-- whether our host survived the page's re-renders
-
-That single blob replaces about a dozen guesses I'd otherwise be making.
+- if `sidebar` says `none` or a silly width, the panel will sit in the wrong place — that's the number to fix
+- if `composer` says `none`, we cannot type into the chat yet, and that is the next thing to solve
+- if `attached` says `NO`, the page is deleting our host
 
 ## Known limitations of this step
 
 - Demo data only. The tree is hard-coded; `assets` with the 🔒 is fake.
-- Hiding is bound to `Alt+Shift+D`, not to Arena's real sidebar button. Once we know which element that is, we bind
+- Hiding is bound to `Alt+Shift+D`, **not** to Arena's real sidebar button. Once we know that element, we bind
   to it directly.
 - No daemon, so nothing on the panel reflects your real machine.
-- Chrome's DevTools stays closed on reload; open it after the page loads if you see nothing.
+- Our panel ends up *behind* Arena's sidebar when it opens — deliberate, see above.
 
 ## Troubleshooting
 
-**No panel.** Check `chrome://extensions` — is there an error card? Click "Errors". Then confirm the URL starts
-with `https://arena.ai/`.
+**No panel.** Check `chrome://extensions` for an error card. Then confirm the URL starts with `https://arena.ai/`.
 
-**Panel appears then vanishes.** Arena removed our host and the `MutationObserver` failed to re-attach. Run
-`__doorstep.report()` and send it — `attached: false` tells me exactly that.
+**Panel over the sidebar.** Press `Alt+Shift+→` a few times, and send me the overlay — the measured `sidebarW` is
+too small.
 
-**Panel appears over Arena's sidebar instead of beside it.** Expected for now: we sit at `left: 0`. Once the real
-sidebar width is known, the panel offsets by it.
+**Panel vanished after a second.** Usually Arena's sidebar opened (or we misdetected it as expanded). The overlay
+will say `expanded → panel yields`. Press `Alt+Shift+D` to force it back.

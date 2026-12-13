@@ -1,11 +1,13 @@
-/* Doorstep — entry point (step 2).
+/* Doorstep — entry point (step 2, take 2).
  *
- * Goals for this step, and nothing more:
- *   1. the panel appears on arena.ai and looks right
- *   2. it survives the page re-rendering
- *   3. the inspector tells us what the real DOM looks like
+ * Fixes from the first run on the real page:
+ *   - no more `left: 0`. The panel is placed AFTER Arena's sidebar and BELOW its
+ *     header, from live measurements.
+ *   - if Arena's sidebar is expanded, the panel yields entirely (decisions #6).
+ *   - a debug overlay draws the boxes we detected, so positioning can be checked
+ *     by eye instead of by reading console logs.
  *
- * No daemon, no native messaging, no tool calls. Not yet.
+ * Still no daemon. The tree is demo data.
  */
 (function () {
   'use strict';
@@ -13,88 +15,218 @@
   if (window.__doorstepLoaded) return;
   window.__doorstepLoaded = true;
 
+  var KEY_NUDGE = 'dz.nudge';
+
   function log() {
-    var args = Array.prototype.slice.call(arguments);
-    args.unshift('%c[doorstep]', 'color:#4bcf8f;font-weight:700');
-    console.log.apply(console, args);
+    var a = Array.prototype.slice.call(arguments);
+    a.unshift('%c[doorstep]', 'color:#4bcf8f;font-weight:700');
+    console.log.apply(console, a);
   }
 
   function boot() {
     if (!document.body) return;
 
     var mounted = window.DoorstepShadow.mount();
-    log('panel mounted');
-
-    // Reach into the shadow root to wire the demo interactions.
-    // (Page scripts cannot do this — the root is closed. We are inside the extension.)
     var root = mounted.root;
-    var wrap = root.querySelector('.wrap');
+    var host = mounted.host;
+
+    var frame = root.getElementById('dzFrame');
     var card = root.getElementById('dzCard');
     var pill = root.getElementById('dzPill');
+    var pillText = root.getElementById('dzPillText');
     var undo = root.getElementById('dzUndo');
-    var kicker = root.getElementById('dzPillText');
+    var visited = root.getElementById('dzVisited');
+    var dbg = root.getElementById('dzDbg');
 
-    function hide(hidden) {
-      wrap.classList.toggle('hidden', hidden);
-      document.getElementById('doorstep-host').classList.toggle('show-pill', hidden);
+    var state = { hidden: false, width: 260, debug: false, ready: false, nudge: 0 };
+
+    /* ---------- persistence (nudge survives reloads) ---------- */
+
+    function save() {
+      try {
+        if (window.chrome && chrome.storage && chrome.storage.local) {
+          var o = {}; o[KEY_NUDGE] = state.nudge; chrome.storage.local.set(o);
+        } else {
+          localStorage.setItem(KEY_NUDGE, String(state.nudge));
+        }
+      } catch (err) { /* storage is a nicety, not a requirement */ }
     }
+
+    function load() {
+      try {
+        if (window.chrome && chrome.storage && chrome.storage.local) {
+          chrome.storage.local.get(KEY_NUDGE, function (o) {
+            if (o && typeof o[KEY_NUDGE] === 'number') { state.nudge = o[KEY_NUDGE]; apply(); }
+          });
+        } else {
+          var v = localStorage.getItem(KEY_NUDGE);
+          if (v) state.nudge = parseInt(v, 10) || 0;
+        }
+      } catch (err) { /* ignore */ }
+    }
+
+    /* ---------- positioning ---------- */
+
+    function apply() {
+      var m = window.DoorstepMeasure.measure();
+
+      // Width: remembered, but never wider than a comfortable share of the window.
+      var maxW = Math.max(200, Math.round(window.innerWidth * 0.28));
+      var w = Math.min(state.width, maxW);
+      frame.style.width = w + 'px';
+
+      // Vertical: below Arena's header so we never cover its top bar.
+      frame.style.top = m.headerH + 'px';
+
+      // Horizontal: after Arena's sidebar. A thin rail is fine to sit behind;
+      // an expanded sidebar means we yield completely.
+      // A manual nudge, in case the measurement is a few px off. Persisted, so
+      // one correction holds across reloads. Alt+Shift+← / → adjust it.
+      var left = Math.max(0, m.sidebarW + state.nudge);
+      frame.style.left = left + 'px';
+
+      state.hidden = m.sidebarExpanded;
+      frame.classList.toggle('hidden', state.hidden);
+      host.classList.toggle('show-pill', state.hidden);
+
+      // Keep the debug table current.
+      if (state.debug) renderDebug(m, w, left);
+      return m;
+    }
+
+    function renderDebug(m, w, left) {
+      dbg.innerHTML = [
+        '<h4>DOORSTEP — measured page</h4>',
+        '<table>',
+        row('header', m.headerDesc + ' · ' + m.headerH + 'px'),
+        row('sidebar', m.sidebarDesc + ' · ' + m.sidebarW + 'px' +
+            (m.sidebarExpanded ? ' <span class="bad">(expanded → panel yields)</span>'
+                               : ' <span class="ok">(collapsed → panel shows)</span>')),
+        row('composer', m.composerDesc),
+        row('panel', 'left ' + left + 'px, width ' + w + 'px, top ' + m.headerH + 'px'),
+        row('nudge', state.nudge + 'px &nbsp;<span style="color:#62626b">Alt+Shift+← / →</span>'),
+        row('viewport', m.viewport[0] + ' × ' + m.viewport[1]),
+        row('attached', document.getElementById('doorstep-host') ? 'yes' : 'NO — re-attach failed'),
+        '</table>',
+        '<h4 style="margin-top:10px">toggle with Alt+Shift+D · debug with Alt+Shift+X</h4>'
+      ].join('');
+    }
+
+    function row(k, v) {
+      return '<tr><td>' + k + '</td><td>' + v + '</td></tr>';
+    }
+
+    function hide(h) {
+      state.hidden = h;
+      frame.classList.toggle('hidden', h);
+      host.classList.toggle('show-pill', h);
+    }
+
+    /* ---------- wiring ---------- */
 
     root.getElementById('dzRun').addEventListener('click', function () {
       card.hidden = true;
       setTimeout(function () {
         undo.disabled = false;
-        root.getElementById('dzVisited').textContent =
-          'demo: 4 files would move · looked in Downloads, Pictures';
+        visited.textContent = 'demo: 4 files would move · looked in Downloads, Pictures';
       }, 900);
     });
 
     root.getElementById('dzSkip').addEventListener('click', function () {
       card.hidden = true;
-      root.getElementById('dzVisited').textContent = 'demo: skipped (nothing is connected yet)';
+      visited.textContent = 'demo: skipped (nothing is connected yet)';
     });
 
     undo.addEventListener('click', function () {
       undo.disabled = true;
-      root.getElementById('dzVisited').textContent = 'demo: reverted';
+      visited.textContent = 'demo: reverted';
     });
 
-    pill.addEventListener('click', function () { hide(false); });
+    pill.addEventListener('click', function () {
+      // The pill is the escape hatch: it opens the panel even while hidden,
+      // including over an expanded Arena sidebar.
+      state.hidden = false;
+      frame.classList.remove('hidden');
+      host.classList.remove('show-pill');
+    });
 
-    // Alt+Shift+D toggles. This is deliberately the "simulate Arena's sidebar
-    // opening" control until we know how Arena actually opens it.
+    root.getElementById('dzDbgClose').addEventListener('click', function () {
+      state.debug = false;
+      host.classList.remove('show-debug');
+    });
+
     document.addEventListener('keydown', function (e) {
-      if (e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
-        hide(!wrap.classList.contains('hidden'));
+      if (!e.altKey || !e.shiftKey) return;
+      if (e.key === 'D' || e.key === 'd') {
+        e.preventDefault();
+        hide(!state.hidden);
+      } else if (e.key === 'X' || e.key === 'x') {
+        e.preventDefault();
+        state.debug = !state.debug;
+        host.classList.toggle('show-debug', state.debug);
+        if (state.debug) apply();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        state.nudge += 8;
+        save(); apply();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        state.nudge -= 8;
+        save(); apply();
       }
     });
 
-    // Expose inspection to the console, and make it copyable in one command.
+    /* ---------- keep it correct as the page changes ---------- */
+
+    var pending = null;
+    function schedule() {
+      if (pending) return;
+      pending = requestAnimationFrame(function () {
+        pending = null;
+        apply();
+      });
+    }
+
+    window.addEventListener('resize', schedule, { passive: true });
+
+    // Arena re-lays-out when its sidebar opens/closes and when messages arrive.
+    var mo = new MutationObserver(schedule);
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+
+    /* ---------- handles for a human ---------- */
+
     window.__doorstep = {
+      measure: apply,
       report: function () {
-        var r = window.DoorstepInspector.report();
+        var r = window.DoorstepMeasure.measure();
         console.log(r);
         return r;
       },
       copy: function () {
-        var text = JSON.stringify(window.DoorstepInspector.report(), null, 2);
+        var text = JSON.stringify(window.DoorstepMeasure.measure(), null, 2);
         if (navigator.clipboard) navigator.clipboard.writeText(text);
         console.log(text);
-        return 'copied to clipboard';
+        return 'copied';
+      },
+      nudge: function (px) { state.nudge = Number(px) || 0; save(); apply(); return state.nudge; },
+      debug: function (on) {
+        state.debug = on !== false;
+        host.classList.toggle('show-debug', state.debug);
+        apply();
       },
       panel: function () { return root; }
     };
 
-    log('ready — run __doorstep.copy() in the console to send feedback');
+    apply();
+    load();
+    state.ready = true;
 
-    // Re-report when the page mutates a lot (i.e. Arena re-rendered).
-    var lastAttached = true;
-    setInterval(function () {
-      var attached = !!document.getElementById('doorstep-host');
-      if (attached !== lastAttached) {
-        log(attached ? 're-attached after page re-render' : 'DETACHED — page removed our host');
-        lastAttached = attached;
-      }
-    }, 1500);
+    // One re-measure shortly after load: Arena mounts its chrome asynchronously,
+    // so the first measurement is often taken before the sidebar exists.
+    setTimeout(apply, 300);
+    setTimeout(apply, 1200);
+
+    log('ready — Alt+Shift+D toggle · Alt+Shift+X debug · Alt+Shift+←/→ nudge · __doorstep.copy()');
   }
 
   if (document.readyState === 'loading') {
