@@ -180,46 +180,74 @@
     var candidates = document.querySelectorAll(
       '.prose, [class*="prose"], [class*="markdown"], [data-message-author-role], [data-role], article');
     var composerRoot = composer.closest('form, [class*="composer"], [class*="input"]') || composer;
+    var all = document.querySelectorAll('body *');
 
-    var best = null, bestScore = 0;
+    /* 1. Collect every element that plausibly is an assistant message and
+     *    passes the score FILTER. Score is not a ranking signal any more:
+     *    ranking by score meant an older, better-marked message beat the
+     *    newest one, which is exactly the bug that was reported. */
+    var good = [];
     for (var i = 0; i < candidates.length; i++) {
       var el = candidates[i];
       if (el === composer || el.contains(composer)) continue;
       if (composerRoot && composerRoot.contains(el)) continue;
       if (!visible(el)) continue;
       if (isChrome(el)) continue;
+
       var text = (el.innerText || '').trim();
       if (text.length < 2) continue;
       if (looksLikeLabel(text)) continue;
 
-      // Skip inner fragments of an element that is itself a candidate: taking
-      // the outer block gives one reply instead of three overlapping ones.
-      var parentCandidate = false;
-      for (var j = 0; j < candidates.length; j++) {
-        if (j !== i && candidates[j] !== el && candidates[j].contains(el) &&
-            (candidates[j].innerText || '').trim().length > text.length) {
-          parentCandidate = true;
-          break;
-        }
+      if (replyScore(el, roleOf(el)) <= 0) continue;
+      good.push(el);
+    }
+    if (!good.length) return null;
+
+    /* 2. Take the one latest in document order. */
+    var last = good[0];
+    for (var j = 1; j < good.length; j++) {
+      if (last.compareDocumentPosition(good[j]) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        last = good[j];
       }
-      if (parentCandidate) continue;
-
-      var score = replyScore(el, roleOf(el));
-      if (score <= 0) continue;
-
-      // Later elements win ties: the newest reply is last in the DOM.
-      if (score >= bestScore) { bestScore = score; best = el; }
     }
 
-    if (!best) return null;
+    /* 3. Climb to the message block, but not to the whole transcript.
+     *    A parent is part of the same message if it is a candidate and is not
+     *    much bigger than what we already have. The transcript container would
+     *    be many times larger and is rejected. */
+    var block = last;
+    var blockLen = (block.innerText || '').trim().length;
+    for (var guard = 0; guard < 6; guard++) {
+      var parent = block.parentElement;
+      if (!parent || parent === document.body) break;
+      var isCandidate = parent.closest
+        ? /prose|markdown|article|data-role|data-message/i.test(
+            String(parent.className || '') + ' ' + parent.tagName)
+        : false;
+      var parentLen = (parent.innerText || '').trim().length;
+      if (!isCandidate) break;
+      if (parentLen > blockLen * 3 + 200) break;     // too big: transcript, stop
+      // Must not straddle another message: no earlier candidate inside it.
+      var straddles = false;
+      for (var k = 0; k < good.length; k++) {
+        if (good[k] !== last && parent.contains(good[k]) &&
+            !(last.contains(good[k]))) { straddles = true; break; }
+      }
+      if (straddles) break;
+      block = parent;
+      blockLen = parentLen;
+    }
+
+    var finalText = (block.innerText || '').trim();
+    if (!finalText) return null;
+
     return {
-      el: best,
-      desc: describe(best),
-      role: roleOf(best) || 'unknown',
-      score: bestScore,
-      chars: (best.innerText || '').length,
-      text: (best.innerText || '').trim(),
-      preview: (best.innerText || '').trim().slice(0, 120)
+      el: block,
+      desc: describe(block),
+      role: roleOf(block) || 'unknown',
+      chars: finalText.length,
+      text: finalText,
+      preview: finalText.slice(0, 120)
     };
   }
 

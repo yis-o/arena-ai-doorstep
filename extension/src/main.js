@@ -385,12 +385,7 @@
           m.lastReply && m.lastReply.role === 'assistant' ? 'ok' : 'bad'],
         ['last reply', m.lastReply ? m.lastReply.chars + ' chars' : 'not found',
           m.lastReply ? 'ok' : 'bad'],
-        ['mode', on ? 'armed (will read + type)' : 'off', on ? 'bad' : 'ok'],
-        ['seen', (function () {
-          var st = window.DoorstepChat.stats();
-          return st.candidates + ' found · ' + st.reports + ' reported' +
-                 (st.sinceLastReport !== null ? ' · ' + st.sinceLastReport + 's ago' : '');
-        })()]
+
       ]);
     }
 
@@ -432,19 +427,45 @@
 
     /* Auto mode: every time a *new* assistant reply settles, report it here.
      * For step 3a this only prints. The daemon (step 3b) will be the consumer. */
+    /* Two persistent blocks: the counters (always there, always updating) and
+     * the last report (replaced only when a new one arrives). Previously the
+     * report REPLACED everything, so exactly when you needed to know whether
+     * detection was alive, the evidence disappeared. */
+    var statsBox = document.createElement('div');
+    statsBox.className = 'chat-rows';
+    var reportBox = document.createElement('div');
+    reportBox.className = 'chat-rows';
+    chatRows.appendChild(statsBox);
+    chatRows.appendChild(reportBox);
+
+    function paintStats() {
+      var st = window.DoorstepChat.stats();
+      var rows = [
+        ['seen', st.candidates + ' found · ' + st.reports + ' reported' +
+                 (st.sinceLastReport !== null ? ' · ' + st.sinceLastReport + 's ago' : '')],
+        ['mode', st.armed ? (st.auto ? 'armed · auto' : 'armed · manual') : 'off',
+         st.armed ? 'bad' : 'ok']
+      ];
+      statsBox.innerHTML = '';
+      rows.forEach(function (r) { statsBox.appendChild(chatRow(r[0], r[1], r[2])); });
+    }
+    setInterval(paintStats, 1000);
+    paintStats();
+
     window.DoorstepChat.onReply(function (res) {
+      reportBox.innerHTML = '';
       if (!res || !res.ok) {
-        setChatRows([['auto', 'parse failed', 'bad'], ['reason', res && res.reason || 'unknown', 'bad']]);
+        reportBox.appendChild(chatRow('auto', 'parse failed', 'bad'));
         return;
       }
-      setChatRows([
-        ['auto', 'new reply', 'ok'],
+      [
+        ['last', 'new reply', 'ok'],
         ['chars', String(res.chars)],
-        ['starts', res.text.slice(0, 60) + (res.text.length > 60 ? '…' : '')],
-        ['note', 'reported only — not parsed, not sent']
-      ]);
-      chatNote.textContent = 'Automatically caught a finished reply. Nothing was done with it.';
+        ['starts', res.text.slice(0, 60) + (res.text.length > 60 ? '…' : '')]
+      ].forEach(function (r) { reportBox.appendChild(chatRow(r[0], r[1], r[2])); });
+      chatNote.textContent = 'Caught a finished reply. Nothing was done with it.';
       console.log('[doorstep] auto reply text:', res.text);
+      paintStats();
     });
 
     autoBtn.addEventListener('click', function () {
