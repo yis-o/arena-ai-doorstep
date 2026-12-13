@@ -774,6 +774,16 @@
         apply();
       },
       panel: function () { return root; },
+      feedback: function () {
+        var card = null;
+        try { card = window.DoorstepMeasure.feedbackCard(); } catch (e) {}
+        return {
+          present: !!card,
+          perfTarget: card ? (card.getAttribute('data-perf-target') || null) : null,
+          text: card ? (card.innerText || '').slice(0, 80) : null
+        };
+      },
+      feedbackClose: function () { return window.DoorstepMeasure.dismissFeedback(); },
       chat: function () { return window.DoorstepChat.probe(); },
       dismissFeedback: function () { return window.DoorstepMeasure.dismissFeedback(); },
       report: function () { return buildReport(); },

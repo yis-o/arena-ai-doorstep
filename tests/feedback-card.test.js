@@ -18,15 +18,19 @@ const chat = fs.readFileSync('extension/src/chat.js','utf8');
 let fail = 0;
 const check = (n, ok, e) => { if (!ok) fail++; console.log((ok?'PASS':'FAIL'), n, e||''); };
 
+check('the published attribute is used first', /querySelector\('\[data-perf-target="review"\]'\)/.test(measure));
 check('found by its vote buttons, not by a role', /VOTE\.test\(label\) \|\| CONTINUE\.test\(label\)\) votes\.push/.test(measure));
 check('two votes are required before calling it a card', /if \(votes\.length < 2\) return null/.test(measure));
-check('the shared ancestor becomes the card', /if \(inside >= 2\)/.test(measure));
+check('the OUTERMOST card-like ancestor wins, so the header is included',
+      /if \(inside < 2\) break;/.test(measure) && /card = node;/.test(measure));
+check('the walk stops above the votes', /gone above the votes/.test(measure));
 check('no reliance on role=dialog', !/role="dialog"/.test(measure.split('function feedbackCard')[1].split('function closeControl')[0]));
 check('the card must be a sensible size', /r\.width < 1000 && r\.height < 800/.test(measure));
 check('votes are listed explicitly', /\^\(да\|нет\|yes\|no/.test(measure));
 check('continue is listed explicitly', measure.indexOf('CONTINUE = /(продолжить') > -1);
 check('close control is never a vote', /VOTE\.test\(label\) \|\| CONTINUE\.test\(label\)\) continue/.test(measure));
-check('close control prefers Esc/✕ worded labels', /esc\|✕\|×\|x\|close\|dismiss\|закрыть/.test(measure));
+check('a close label containing more than the word close still matches',
+      /\/close\|dismiss\|esc\|закрыть\/i\.test\(label\)/.test(measure));
 check('otherwise nearest the top-right', /r\.right > bestRight/.test(measure));
 check('fallback is Escape', /via: 'escape'/.test(measure));
 check('success is verified', /closed: !feedbackCard\(\)/.test(measure));

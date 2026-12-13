@@ -421,6 +421,14 @@
    * So: locate it by what it contains — the vote buttons. Two or more of them
    * sharing an ancestor means that ancestor is the card. */
   function feedbackCard() {
+    /* The page publishes a real attribute for this panel. Use it. */
+    var direct = document.querySelector('[data-perf-target="review"]');
+    if (direct && visible(direct)) return direct;
+
+    /* Fallback: find it by the vote buttons and take the OUTERMOST ancestor
+     * that still looks like a card. Taking the innermost was a bug: the votes
+     * sit in a divide-y list, and the close button is in the header above that
+     * list, so the innermost ancestor had the votes but no way out. */
     var all = document.querySelectorAll('button, [role="button"]');
     var votes = [];
     for (var i = 0; i < all.length; i++) {
@@ -432,32 +440,31 @@
     }
     if (votes.length < 2) return null;
 
-    // Walk up from the first vote until the ancestor holds at least two votes.
     var node = votes[0].parentElement;
-    for (var d = 0; d < 8 && node && node !== document.body; d++) {
+    var card = null;
+    for (var d = 0; d < 10 && node && node !== document.body; d++) {
       var inside = 0;
       for (var v = 0; v < votes.length; v++) if (node.contains(votes[v])) inside++;
-      if (inside >= 2) {
-        var r = node.getBoundingClientRect();
-        if (r.width > 0 && r.width < 1000 && r.height < 800) return node;
-      }
+      if (inside < 2) break;              // gone above the votes: stop
+      var r = node.getBoundingClientRect();
+      if (r.width > 0 && r.width < 1000 && r.height < 800) card = node;
       node = node.parentElement;
     }
-    return null;
+    return card;
   }
 
-  /* Find the card's close control: Esc / ✕ / Close. Never a vote. */
+  /* The panel's own close control. Its label is "Close review panel" — not a
+   * bare "Close", so an exact-match test misses it. Never a vote. */
   function closeControl(card) {
     var btns = card.querySelectorAll('button, [role="button"]');
     var best = null, bestRight = -1;
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
-      var label = ((b.innerText || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' +
-                   (b.title || '')).trim();
-      if (!label) label = '';
+      var label = ((b.getAttribute('aria-label') || '') + ' ' +
+                   (b.title || '') + ' ' +
+                   (b.innerText || '')).trim();
       if (VOTE.test(label) || CONTINUE.test(label)) continue;
-      if (/^(esc|✕|×|x|close|dismiss|закрыть)$/i.test(label) || /\besc\b/i.test(label)) return b;
-      // Otherwise remember the small control nearest the top-right corner.
+      if (/close|dismiss|esc|закрыть/i.test(label)) return b;
       var r = b.getBoundingClientRect();
       if (r.width > 0 && r.width < 46 && r.height < 46) {
         if (r.right > bestRight) { bestRight = r.right; best = b; }
@@ -766,6 +773,7 @@
     isTransient: isTransient,
     stripStatusRows: stripStatusRows,
     feedbackCard: feedbackCard,
+    closeControl: closeControl,
     dismissFeedback: dismissFeedback,
     answerText: answerText,
     isFaded: isFaded,
