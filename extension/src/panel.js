@@ -291,6 +291,7 @@
       '  <div class="chat-btns">',
       '    <button class="btn" id="dzRead">Read last reply</button>',
       '    <button class="btn" id="dzFollow">Follow-up: one</button>',
+      '    <button class="btn" id="dzLoop">Loop: 3</button>',
       '  </div>',
       '  <div class="chat-note" id="dzFollowNote" style="display:none"></div>',
       '  <div class="chat-note" id="dzChatNote">Watching for new replies. Nothing is sent anywhere.</div>',

@@ -80,7 +80,26 @@ assets/                mockups and reference screenshots
 | Step 3b — the local daemon | ⬜ next |
 | Naming | 🟡 "Doorstep" is a working name |
 
-### Why step 3a took the time it did
+### Step 3a complete — the round trip works (v0.8.2)
+
+```
+22:37:55  insert      via execCommand  chars 57
+22:37:55  send        via enter        emptied: true   ms: 50
+22:37:55  follow-up   SENT             chars 57
+22:38:20  report      12 chars         "FOLLOW-UP OK"
+```
+
+Typed, sent, answered, read back. The two bugs that held it up:
+
+1. **`KeyboardEvent` ignores `keyCode`/`which`.** Both come out 0; ProseMirror
+   decides on `keyCode`. Every "Enter" dispatched before v0.8.1 was a keypress
+   of code 0.
+2. **Inserting into the DOM is not typing.** ProseMirror keeps its own document
+   state; text written behind its back is discarded, so the editor stayed empty
+   and Send stayed disabled. Insertion now asks the editor first and verifies by
+   reading it back.
+
+## Why step 3a took the time it did
 
 The adapter's job sounds trivial: find the assistant's last message. It is not, because **the page renders the
 answer, the model's private reasoning, and the user's own prompt with the same markup** — often literally the same

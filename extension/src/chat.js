@@ -408,6 +408,13 @@
     for (var k in extra) if (extra.hasOwnProperty(k)) e[k] = extra[k];
     events.push(e);
     if (events.length > 30) events.shift();
+    /* The panel paints the loop's progress by listening for this, rather than
+     * polling the internals from a different file. */
+    if (kind === 'loop' || kind === 'follow-up') {
+      try {
+        window.dispatchEvent(new CustomEvent('doorstep:loop', { detail: e }));
+      } catch (err) { /* no events: the panel just stays as it was */ }
+    }
   }
 
   /* Treat every assistant turn currently on screen as already handled. Called
@@ -584,6 +591,20 @@
       if (res.ok) {
         follow.sent++;
         follow.reason = 'SENT';
+        /* Chain-prompting: our prompt is out. Wait for the answer to it, then
+         * send the next link. The round counter only advances on a verified
+         * send, so a failed attempt cannot buy another round. */
+        if (follow.loop) {
+          follow.step++;
+          if (follow.step < follow.max) {
+            follow.text = text;
+            follow.tries = 0;
+            note('loop', { result: 'waiting', step: follow.step + 1, of: follow.max });
+          } else {
+            follow.loop = false;
+            note('loop', { result: 'done', sent: follow.sent });
+          }
+        }
       } else {
         follow.reason = res.reason || 'SEND_FAILED';
       }
@@ -615,13 +636,41 @@
     baseline: function () { baseline(); return reported.size; },
     /* Queue exactly one follow-up to be typed and sent after the next reply. */
     followOnce: function (text, onDone) {
-      follow = { text: String(text || ''), sent: 0, reason: null, tries: 0, onDone: onDone || null };
+      follow = {
+        text: String(text || ''), sent: 0, reason: null, tries: 0,
+        onDone: onDone || null, loop: false, step: 0, max: 1
+      };
       note('follow-up', { result: 'queued', chars: follow.text.length });
       return { queued: true, chars: follow.text.length };
     },
-    cancelFollowUp: function () { follow.text = null; follow.reason = 'CANCELLED'; return true; },
+    cancelFollowUp: function () {
+      follow.text = null; follow.loop = false; follow.reason = 'CANCELLED';
+      return true;
+    },
+    /* Chain-prompting: send `text` after every reply, up to `steps` times.
+     *
+     * Only possible now because a send is verified. Before v0.8.2 the adapter
+     * could not tell a sent message from a typed one, so a loop would have
+     * counted its own retries as rounds.
+     *
+     * Each round is: a NEW reply arrives (not ours), then we send once. The
+     * reply that follows our send is what ends the round — so the loop cannot
+     * spin on the same message, and cannot outrun the model.
+     */
+    followLoop: function (text, steps) {
+      var n = Math.max(1, Math.min(20, Number(steps) || 5));
+      follow = {
+        text: String(text || ''), sent: 0, reason: null, tries: 0,
+        onDone: null, loop: true, step: 0, max: n
+      };
+      note('loop', { result: 'armed', steps: n, chars: follow.text.length });
+      return { loop: true, steps: n };
+    },
     followUp: function () {
-      return { queued: !!follow.text, sent: follow.sent, reason: follow.reason, tries: follow.tries };
+      return {
+        queued: !!follow.text, sent: follow.sent, reason: follow.reason, tries: follow.tries,
+        loop: follow.loop, step: follow.step, of: follow.max
+      };
     },
     canType: function () {
       try {

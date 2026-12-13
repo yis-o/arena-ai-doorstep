@@ -387,6 +387,8 @@
     /* One follow-up after the next answer. Deliberately one: this is an
      * experiment about whether Agent Mode accepts a typed message, not a loop. */
     var TEST_FOLLOW_UP = 'Doorstep follow-up test. Reply with exactly: FOLLOW-UP OK';
+    /* Same text every round, so consecutive rounds can be compared. */
+    var TEST_LOOP_PROMPT = 'Doorstep loop test. Reply with exactly: FOLLOW-UP OK';
     followBtn.addEventListener('click', function () {
       if (window.DoorstepChat.followUp().queued) {
         window.DoorstepChat.cancelFollowUp();
@@ -415,6 +417,43 @@
       followBtn.textContent = 'Follow-up: queued';
       followNote.style.display = 'block';
       followNote.textContent = 'Will send one message after the next reply arrives.';
+    });
+
+    /* The loop. Same message each round: the model is asked to reply in a fixed
+     * format, so a chain of rounds is comparable — round 3 looking like round 1
+     * is the point. */
+    var loopBtn = root.getElementById('dzLoop');
+    var loopSteps = 3;
+    if (loopBtn) {
+      loopBtn.addEventListener('click', function () {
+        var st = window.DoorstepChat.followUp();
+        if (st.loop || st.queued) {
+          window.DoorstepChat.cancelFollowUp();
+          loopBtn.textContent = 'Loop: ' + loopSteps;
+          followNote.style.display = 'block';
+          followNote.textContent = 'Loop stopped after ' + st.sent + ' send(s).';
+          return;
+        }
+        if (!window.DoorstepChat.canType()) {
+          followNote.style.display = 'block';
+          followNote.textContent = 'No composer right now. Dismiss the feedback card and press again.';
+          return;
+        }
+        window.DoorstepChat.followLoop(TEST_LOOP_PROMPT, loopSteps);
+        loopBtn.textContent = 'Stop loop';
+        followNote.style.display = 'block';
+        followNote.textContent = 'Looping ' + loopSteps + ' rounds. Each round waits for a reply, then sends once.';
+      });
+    }
+    window.addEventListener('doorstep:loop', function (e) {
+      var d = e.detail || {};
+      if (!loopBtn) return;
+      if (d.result === 'waiting') {
+        followNote.textContent = 'Round ' + d.step + ' of ' + d.of + ' — waiting for the reply.';
+      } else if (d.result === 'done') {
+        loopBtn.textContent = 'Loop: ' + loopSteps;
+        followNote.textContent = 'Loop finished: ' + d.sent + ' sends.';
+      }
     });
 
     readBtn.addEventListener('click', function () {
