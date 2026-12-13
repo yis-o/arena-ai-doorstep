@@ -225,6 +225,16 @@
     // Settled. Report only if this node's text is new to us.
     if (reported.get(node) === text) return;
 
+    // Never report the text that is sitting in the composer: that is the
+    // user's own words on their way back into the chat.
+    try {
+      var box = m.composerEl && (m.composerEl.innerText || '').trim();
+      if (box && box.replace(/\s+/g, '') === text.replace(/\s+/g, '')) {
+        note('skip', { why: 'matches composer', chars: text.length });
+        return;
+      }
+    } catch (e) { /* composer unavailable: report anyway */ }
+
     reported.set(node, text);
     note('report', { chars: text.length, starts: text.slice(0, 40) });
     stats.reports++;

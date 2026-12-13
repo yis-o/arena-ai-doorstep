@@ -114,10 +114,50 @@
       if (node.getAttribute && node.getAttribute('aria-live')) return true;
       var cls = String((node.className && node.className.baseVal !== undefined
         ? node.className.baseVal : node.className) || '').toLowerCase();
-      if (/feedback|rating|thumbs|vote|rate-|rating|thinking|reasoning|tool-call|attachment|file-chip/.test(cls)) return true;
+      if (/feedback|rating|thumbs|vote|rate-|rating|thinking|reasoning|thought|trajectory|activity|tool-call|attachment|file-chip|not-prose/.test(cls)) return true;
       node = node.parentElement; depth++;
     }
     return false;
+  }
+
+  /* Transient rows: "Thought for 1 second", "Ran commands 1", and the
+   * reasoning text that unfolds from them. They look exactly like replies
+   * (same prose classes) and they appear *before* the reply, so a
+   * last-one-wins rule walks through them on the way to the answer.
+   * Reported from a real session: 5 of 6 reports were these. */
+  function isTransient(el) {
+    var node = el, depth = 0;
+    var own = (el.innerText || '').trim();
+    if (/^(thought for|thinking|ran commands?|running commands?)\b/i.test(own)) return true;
+    while (node && node !== document.body && depth < 6) {
+      var cls = String((node.className && node.className.baseVal !== undefined
+        ? node.className.baseVal : node.className) || '').toLowerCase();
+      if (/thought|reasoning|thinking|trajectory|activity|step-|accordion|collapsible/.test(cls)) return true;
+      if (node.tagName === 'DETAILS') return true;
+      node = node.parentElement; depth++;
+    }
+    return false;
+  }
+
+  /* A filled rounded box is the user's message. The assistant's reply is text
+   * on the page background. This is the only signal that separated them in the
+   * reported session, where both rendered with the same prose classes. */
+  function fillOf(el) {
+    var node = el, depth = 0;
+    while (node && node !== document.documentElement && depth < 5) {
+      var bg = '';
+      try { bg = getComputedStyle(node).backgroundColor || ''; } catch (e) { bg = ''; }
+      if (bg && !/rgba\(\s*0,\s*0,\s*0,\s*0\)|transparent/i.test(bg)) {
+        return { el: node, bg: bg };
+      }
+      node = node.parentElement; depth++;
+    }
+    return null;
+  }
+
+  function rgbOf(css) {
+    var m = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(String(css || ''));
+    return m ? [+m[1], +m[2], +m[3]] : null;
   }
 
   /* A filename or single token with no sentence structure is almost always an
@@ -139,6 +179,8 @@
       var cls = String((node.className && node.className.baseVal !== undefined
         ? node.className.baseVal : node.className) || '').toLowerCase();
       if (/\b(user|human|you)\b/.test(cls)) return 'user';
+      if (/\b(exit|gate|tool-call|toolcall|tool_)\b/.test(cls)) return 'exit';
+      if (/\bnot-prose\b/.test(cls)) return 'user';
       if (/\b(assistant|agent|bot|ai)\b/.test(cls)) return 'assistant';
       node = node.parentElement; depth++;
     }
@@ -153,8 +195,15 @@
 
     if (role === 'assistant') score += 20;
     if (role === 'user') score -= 30;
+    if (role === 'exit') score -= 100;         // an action card, never a reply
+
+    // `not-prose` is the page saying "this is not rendered content" — every
+    // user prompt in the reported session carried it.
+    if (/\bnot-prose\b/i.test(cls)) score -= 20;
 
     if (isChrome(el)) score -= 25;
+    if (isTransient(el)) score -= 60;          // thinking rows, run rows
+    if (el.__dzBubble) score -= 40;            // a chat bubble = the user's
     var own = (el.innerText || '').trim();
     if (looksLikeLabel(own)) score -= 20;
     if (own.length > 80) score += 5;             // real replies are longer than chips
@@ -203,11 +252,55 @@
     }
     if (!good.length) return null;
 
-    /* 2. Take the one latest in document order. */
-    var last = good[0];
-    for (var j = 1; j < good.length; j++) {
-      if (last.compareDocumentPosition(good[j]) & Node.DOCUMENT_POSITION_FOLLOWING) {
-        last = good[j];
+    /* 1b. Mark filled bubbles — the user's messages. Computed once for the
+     *     whole set so "narrow" can be judged against the widest candidate
+     *     rather than a guessed pixel number. If it would remove everything we
+     *     leave it alone: a page with a tinted transcript must still work. */
+    try {
+      var canvas = rgbOf(global.DoorstepTheme && global.DoorstepTheme.palette
+        ? global.DoorstepTheme.palette().bg : '');
+      var widest = 0;
+      for (var w = 0; w < good.length; w++) {
+        var wr = good[w].getBoundingClientRect();
+        if (wr.width > widest) widest = wr.width;
+      }
+      var marked = 0;
+      for (var b = 0; b < good.length; b++) {
+        var f = fillOf(good[b]);
+        if (!f) continue;
+        var fb = rgbOf(f.bg);
+        if (!fb || (canvas && fb[0] === canvas[0] && fb[1] === canvas[1] && fb[2] === canvas[2])) continue;
+        var br = good[b].getBoundingClientRect();
+        if (widest > 0 && br.width < widest * 0.75) { good[b].__dzBubble = true; marked++; }
+      }
+      if (marked === good.length) {
+        for (var u = 0; u < good.length; u++) good[u].__dzBubble = false;
+      }
+      good = good.filter(function (e) { return replyScore(e, roleOf(e)) > 0; });
+      if (!good.length) return null;
+    } catch (e) { /* geometry unavailable: fall through unfiltered */ }
+
+    /* 2. Drop containers. A transcript wrapper carries a prose class too, so
+     *    it passes the filter — but it is the *sum* of the messages, and being
+     *    last it would swallow everything. A node holding two or more other
+     *    candidates is a container, not a message. Reported: a 3531-character
+     *    wrapper was chosen because it grew with every reply. */
+    var cleaned = [];
+    for (var c = 0; c < good.length; c++) {
+      var inner = 0, self = good[c];
+      for (var d = 0; d < good.length; d++) {
+        if (good[d] !== self && self.contains(good[d])) inner++;
+      }
+      if (inner < 2) cleaned.push(self);
+    }
+    if (!cleaned.length) cleaned = good;
+
+    /* 3. Take the one latest in document order. */
+    var pool = cleaned;
+    var last = pool[0];
+    for (var j = 1; j < pool.length; j++) {
+      if (last.compareDocumentPosition(pool[j]) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        last = pool[j];
       }
     }
 
@@ -215,6 +308,7 @@
      *    A parent is part of the same message if it is a candidate and is not
      *    much bigger than what we already have. The transcript container would
      *    be many times larger and is rejected. */
+    var pooled = cleaned;
     var block = last;
     var blockLen = (block.innerText || '').trim().length;
     for (var guard = 0; guard < 6; guard++) {
@@ -229,9 +323,9 @@
       if (parentLen > blockLen * 3 + 200) break;     // too big: transcript, stop
       // Must not straddle another message: no earlier candidate inside it.
       var straddles = false;
-      for (var k = 0; k < good.length; k++) {
-        if (good[k] !== last && parent.contains(good[k]) &&
-            !(last.contains(good[k]))) { straddles = true; break; }
+      for (var k = 0; k < pooled.length; k++) {
+        if (pooled[k] !== last && parent.contains(pooled[k]) &&
+            !(last.contains(pooled[k]))) { straddles = true; break; }
       }
       if (straddles) break;
       block = parent;
@@ -363,6 +457,7 @@
     replyScore: replyScore,
     roleOf: roleOf,
     isChrome: isChrome,
+    isTransient: isTransient,
     looksLikeLabel: looksLikeLabel,
     findLastReply: findLastReply
   };
