@@ -395,7 +395,7 @@
         chatNote.textContent = 'Disarmed. Nothing is read or typed.';
       } else {
         window.DoorstepChat.arm();
-        chatNote.textContent = 'Armed. Doorstep can now read the last reply and type into the composer.';
+        chatNote.textContent = 'Armed. Messages already on screen are ignored; new ones only.';
       }
       refreshChatState();
       apply();
@@ -405,7 +405,8 @@
       chatNote.textContent = 'Waiting for the reply to stop changing…';
       setChatRows([['reading', '…']]);
       window.DoorstepChat.waitForReply(function (res) {
-        if (!res || !res.ok) {
+        if (res && res.auto === false) { chatNote.textContent = 'That was already on screen when automation started, so it was not reported.'; }
+      if (!res || !res.ok) {
           setChatRows([
             ['read', 'failed', 'bad'],
             ['reason', (res && res.reason) || 'unknown', 'bad']
@@ -644,7 +645,9 @@
           : 'nothing yet',
          lastSkip && lastSkip.kind === 'report' ? 'ok' : ''],
         ['mode', st.armed ? (st.auto ? 'armed · auto' : 'armed · manual') : 'off',
-         st.armed ? 'bad' : 'ok']
+         st.armed ? 'bad' : 'ok'],
+        ['send', window.DoorstepChat.canType() ? 'ready' : 'blocked · no composer',
+         window.DoorstepChat.canType() ? 'ok' : 'bad']
       ];
       statsBox.innerHTML = '';
       rows.forEach(function (r) { statsBox.appendChild(chatRow(r[0], r[1], r[2])); });
@@ -654,6 +657,7 @@
 
     window.DoorstepChat.onReply(function (res) {
       reportBox.innerHTML = '';
+      if (res && res.auto === false) { chatNote.textContent = 'That was already on screen when automation started, so it was not reported.'; }
       if (!res || !res.ok) {
         reportBox.appendChild(chatRow('auto', 'parse failed', 'bad'));
         return;

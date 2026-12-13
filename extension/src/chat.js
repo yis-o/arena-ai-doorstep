@@ -191,6 +191,29 @@
     if (events.length > 30) events.shift();
   }
 
+  /* Treat every assistant turn currently on screen as already handled. Called
+   * when automation starts and whenever the panel is hooked up, so that only
+   * replies that arrive afterwards are reported. */
+  function baseline() {
+    try {
+      var turns = document.querySelectorAll('[data-agent-transcript-message]');
+      for (var i = 0; i < turns.length; i++) {
+        var t = turns[i];
+        if (t.querySelector && t.querySelector('[data-user-message-layout]')) continue;
+        var txt = cleanTxt(t);
+        if (txt) reported.set(t, txt);
+      }
+      settle.node = null; settle.text = '';
+    } catch (e) { /* baseline is best effort */ }
+  }
+
+  function cleanTxt(turn) {
+    try {
+      return global.DoorstepMeasure.stripStatusRows(
+        global.DoorstepMeasure.answerText(turn)) || '';
+    } catch (e) { return ''; }
+  }
+
   function autoTick() {
     if (!armed || !auto) return;
     stats.polls++;
@@ -289,13 +312,19 @@
   global.DoorstepChat = {
     setAuto: function (on) {
       auto = !!on;
-      if (auto) startAuto(); else stopAuto();
+      if (auto) { baseline(); startAuto(); } else stopAuto();
       return auto;
     },
     isAuto: function () { return auto; },
     onReply: function (fn) { onReply = fn; },
     /* Forget the current reply, so auto mode will consider it again.
        Needed because "last handled" would otherwise silence a re-read. */
+    baseline: function () { baseline(); return reported.size; },
+    canType: function () {
+      try {
+        return !!(global.DoorstepMeasure.measure().composerEl);
+      } catch (e) { return false; }
+    },
     reset: function () {
       reported.clear(); settle.node = null; settle.text = '';
       return true;
@@ -310,7 +339,17 @@
       seenChanges: settle.changes
       };
     },
-    arm: function () { armed = true; note('armed'); log('armed'); return true; },
+    /* Arming must not report history. Everything already on screen when the
+     * switch is flipped is pre-existing: mark it seen and start from now.
+     * Reported: the 1175-character reply from before arming was handed on the
+     * instant the switch was flipped. */
+    arm: function () {
+      armed = true;
+      baseline();
+      note('armed', { baseline: reported.size });
+      log('armed; ignoring', reported.size, 'existing messages');
+      return true;
+    },
     disarm: function () {
       armed = false;
       if (timer) clearInterval(timer);
@@ -332,7 +371,10 @@
     },
 
     waitForReply: waitForReply,
-    type: typeIntoComposer,
+    type: function (text) {
+      if (!this.canType()) return { ok: false, reason: 'NO_COMPOSER' };
+      return typeIntoComposer(text);
+    },
     send: function (text) {
       var r = typeIntoComposer(text);
       if (!r.ok) return r;
