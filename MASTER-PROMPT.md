@@ -346,7 +346,7 @@ appears *after* the code under test (slice on one defined before it).
 | Adapter reads every reply once, skips history, closes the review card | ✅ live |
 | Send verified by a new user turn | ✅ live, `confirmed: "user turn"` |
 | Chain-prompting, 3 of 3 rounds, unassisted | ✅ live |
-| Works with the browser window unfocused | ✅ implemented (0.9.0), tested; **wants a live confirmation with the window genuinely in the background** |
+| Works with the browser window unfocused | 🟡 implemented (0.9.0), tested, made checkable (0.9.1) — **awaiting a live run, `docs/research/07-background-tab-check.md`** |
 | Anything touching the disk | ❌ does not exist yet |
 | The daemon, native messaging, approvals, undo, receipts | ❌ does not exist yet |
 
