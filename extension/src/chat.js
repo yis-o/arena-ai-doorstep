@@ -785,6 +785,19 @@
   function confirmedSent(text, via) {
     follow.text = null;                   // one shot: never resend
     follow.sent++;
+    /* The mark has to move with every delivery.
+     *
+     * It is set when the queue is armed and means "nothing this early is ours".
+     * Leaving it there after a round means the NEXT round's duplicate check finds
+     * our own previous message and concludes it was already delivered — so the
+     * loop increments its counter without sending anything.
+     *
+     * Observed live at 0.9.2: one real send at 06:26:28, then rounds 2 and 3 both
+     * logged "already delivered" against that same turn, six seconds apart, and
+     * the loop finished claiming sent: 3. The transcript holds one loop-test
+     * message. A guard against double-sending had become a guard against sending
+     * at all. */
+    follow.mark = userTurnCount();
     follow.reason = 'SENT';
     note('follow-up', { result: 'SENT', via: via, chars: text.length });
     if (follow.loop) {
@@ -813,7 +826,7 @@
      * exactly that shape. Sending again would then produce a second identical
      * user turn, which the model reads as the same instruction twice. */
     if (matchNewUserTurn(follow.mark, text)) {
-      note('follow-up', { result: 'already delivered', via: 'turn seen later' });
+      note('follow-up', { result: 'sent', via: 'turn seen later', chars: text.length });
       confirmedSent(text, 'turn seen later');
       return;
     }
@@ -996,6 +1009,7 @@
         return { loop: true, refused: 'ALREADY_RUNNING', step: follow.step, of: follow.max };
       }
       follow = newFollow(text, { loop: true, max: n });
+      follow.loopText = text;      // kept after the queue empties, for the trace
       note('loop', { result: 'armed', steps: n, chars: follow.text.length });
       return { loop: true, steps: n };
     },
@@ -1053,6 +1067,22 @@
      * while the window was elsewhere. */
     trace: function () {
       var ev = events.slice();
+      /* Cross-check, because the counter can be wrong.
+       *
+       * 'sent' is our own bookkeeping. The transcript is the record. When the
+       * duplicate guard was broken they disagreed — sent: 3 against one message
+       * on screen — and the only reason it was caught is that a human read both.
+       * Any trace with turnsInTranscript below follow.sent is a contradiction. */
+      var turnsInTranscript = 0;
+      try {
+        var turns = document.querySelectorAll(USER_TURN);
+        var mine = follow.loopText || null;
+        if (mine) {
+          for (var i = 0; i < turns.length; i++) {
+            if (ourTextIn(turns[i].innerText || '', mine)) turnsInTranscript++;
+          }
+        }
+      } catch (e) {}
       var hid = 0;
       for (var i = 0; i < ev.length; i++) if (ev[i].vis === 'hidden') hid++;
       return {
@@ -1061,6 +1091,7 @@
         observing: !!observer,
         hiddenEvents: hid,
         ofEvents: ev.length,
+        turnsInTranscript: turnsInTranscript,
         follow: {
           queued: !!follow.text, loop: follow.loop, step: follow.step,
           of: follow.max, sent: follow.sent, reason: follow.reason

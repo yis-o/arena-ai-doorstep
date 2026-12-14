@@ -186,3 +186,69 @@ One practical note from run 1: the tab came back to visible at 06:18:59, which i
 why the only send attempt was not a background one. Staying away through the first
 send is worth doing deliberately — the send happens about 20 seconds after the
 reply, not immediately.
+
+
+---
+
+# Run 2 — 2026-12-14 06:25–06:27, on 0.9.2
+
+**Result: the loop reported three sends. It made one.**
+
+```
+06:26:27  loop armed (3 rounds)              visible
+06:26:28  send confirmed "user turn" (60 ms) visible   <- the one real send
+06:26:28  loop "waiting", step 2, sent 1
+06:26:29  visibility hidden
+06:26:30  follow-up "already delivered"      HIDDEN    <- no new turn exists
+06:26:30  loop "waiting", step 3, sent 2
+06:26:33  follow-up "already delivered"      HIDDEN    <- no new turn exists
+06:26:33  loop "done", sent 3
+06:26:34  report "FOLLOW-UP OK"              HIDDEN
+```
+
+The transcript from the same moment holds **one** `Doorstep loop test. Reply with
+exactly: FOLLOW-UP OK` user turn. `sent: 3` is false.
+
+## Two things this run did establish
+
+**0.9.2's fix works.** The first send was confirmed in 60 ms, not left waiting —
+the 2200 ms window and the pump change are sound, and the loop advanced
+immediately instead of stalling as it did in run 1.
+
+**The background-tab question is still unanswered for sending.** The only real
+send happened at 06:26:28, one second *before* the tab was hidden. Nothing was
+typed or clicked while hidden. So runs 1 and 2 both fail to test the thing they
+were built for — once because the send was too late, once because it was too early.
+
+## The defect
+
+`follow.mark` records where the transcript started when a queue is armed, so that
+history cannot be read as our own delivery. It was never moved after a send. On
+round two the duplicate guard therefore found **round one's message**, concluded
+"already delivered", and incremented the round counter without touching the
+composer. Round three did the same. Six seconds, two phantom rounds.
+
+This is the guard I added at 06:19 to stop duplicate sends. It stopped all sending.
+
+## Fixed in 0.9.3
+
+- `follow.mark` moves forward on every delivery, so the guard only ever looks at
+  turns that appeared *after* the last thing we sent.
+- The trace carries `turnsInTranscript`: matching user turns counted from the page.
+  A trace where it sits below `follow.sent` is a contradiction the reader can see
+  without trusting us. `decisions.md` #24.
+
+## What run 3 has to do differently
+
+Runs 1 and 2 each failed the timing in opposite directions, so the procedure needs
+to make the window explicit rather than leave it to chance:
+
+1. Arm the loop while the tab is **visible**, and let the first send happen there.
+   Watch it reach `send confirmed "user turn"` in the trace.
+2. **Wait for `loop "waiting", step 2`** — that is the loop now waiting on a reply.
+3. Only then switch away, and stay away for **60 seconds**.
+4. Come back and read `turnsInTranscript` **before** `follow.sent`. If the loop
+   really ran in the background, both are 3 and the sends are marked `"vis": "hidden"`.
+
+The pass condition is now two independent numbers agreeing: three sends in our
+bookkeeping, three matching turns in the page.

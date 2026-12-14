@@ -211,3 +211,30 @@ resetting; the card had never reflected state at all.
 A reload cannot restore a request that never existed — which is the tell. The card
 is now shown only when something is genuinely waiting, and the placeholder is
 labelled `EXAMPLE` with its buttons disabled.
+
+---
+
+## 24. A counter is not a transcript
+
+**Decision.** Any number the extension reports about its own work — rounds sent,
+messages delivered, files touched — must be checkable against the page. Where it
+can be, the trace states both: our count, and what the transcript actually holds.
+A disagreement is reported, never smoothed over.
+
+**Why.** v0.9.2 finished a three-round loop reporting `sent: 3`. It had sent once.
+The transcript held one message. The other two rounds came from a duplicate guard
+added the same morning: it marked where the transcript started when the queue was
+armed and never moved that mark, so round two found round one's message, called it
+"already delivered", and incremented the counter without sending anything. A guard
+against double-sending had become a guard against sending.
+
+**The pattern, named.** The extension has now been wrong about its own success in
+v0.7.5, v0.8.2, and v0.9.2 — three different mechanisms, one shape: our bookkeeping
+said the work happened, and the page said otherwise. Both times before, the report
+was written by reading the page. This time it would not have been visible from the
+panel, because the panel was showing the count.
+
+**The rule that follows.** Report what happened, and where possible report the
+evidence alongside it, so the evidence can contradict the claim. `turnsInTranscript`
+exists for exactly that, and a trace where it sits below `follow.sent` is a
+contradiction, not a rounding error.
