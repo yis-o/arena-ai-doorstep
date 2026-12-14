@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doorstep — panel prototype (step 1)</title>
+<style>
+  :root {
+    --bg: #17171a;
+    --bg-panel: #1c1c20;
+    --bg-raise: #232327;
+    --line: #2e2e34;
+    --text: #e7e7ea;
+    --text-dim: #8f8f99;
+    --text-faint: #62626b;
+    --green: #4bcf8f;
+    --amber: #e0a33e;
+    --orange: #e08b3e;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex;
+    min-height: 100vh;
+  }
+
+  /* ---------- LEFT: the Doorstep panel ---------- */
+  #panel {
+    width: 260px;
+    flex: 0 0 260px;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    transition: margin-left .18s ease, opacity .18s ease;
+  }
+  body.panel-hidden #panel { margin-left: -260px; opacity: 0; pointer-events: none; }
+
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 14px 10px;
+  }
+  .brand { font-size: 12px; font-weight: 700; letter-spacing: .09em; }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-dim); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .dot.idle { background: var(--text-faint); }
+  .dot.waiting { background: var(--amber); }
+  .dot.working { background: var(--green); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+  .grant {
+    margin: 0 10px 8px;
+    padding: 7px 9px;
+    background: var(--bg-raise);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .grant:hover { border-color: #3d3d45; }
+  .grant .chev { margin-left: auto; color: var(--text-faint); font-size: 10px; }
+  .grant .ico { color: var(--text-dim); }
+
+  .tree { flex: 1; overflow-y: auto; padding: 2px 6px 10px; }
+  .row {
+    display: flex; align-items: center; gap: 6px;
+    padding: 3px 8px; border-radius: 5px;
+    font-size: 12.5px; color: var(--text);
+    cursor: default; white-space: nowrap;
+  }
+  .row:hover { background: #26262b; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; }
+  .row .file, .row .ico { color: var(--text-dim); flex: 0 0 auto; }
+  .row.dim { color: var(--text-faint); }
+  .row.dim .file { color: var(--text-faint); }
+  .row .mark { margin-left: auto; flex: 0 0 auto; }
+  .row .mark.changed { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); }
+  .row .mark.locked { font-size: 10px; color: var(--amber); }
+  .t1 { padding-left: 8px; }
+  .t2 { padding-left: 26px; }
+  .t3 { padding-left: 44px; }
+
+  .foot { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: grid; gap: 8px; }
+  .undo {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12.5px; color: var(--text-dim);
+    background: none; border: 0; padding: 4px 0; cursor: pointer; font: inherit;
+  }
+  .undo:hover { color: var(--text); }
+  .undo:disabled { opacity: .35; cursor: default; }
+  .visited { font-size: 11px; color: var(--text-faint); }
+
+  /* ---------- approval card ---------- */
+  #card {
+    margin: 0 10px 10px;
+    border: 1px solid #4a3a1c;
+    background: #221d14;
+    border-radius: 8px;
+    padding: 10px 11px 11px;
+  }
+  #card[hidden] { display: none; }
+  .card-kicker {
+    font-size: 10px; letter-spacing: .09em; font-weight: 700;
+    color: var(--amber); display: flex; align-items: center; gap: 6px;
+  }
+  .card-cmd {
+    font-family: var(--mono); font-size: 12px; line-height: 1.45;
+    margin: 7px 0 2px; word-break: break-all; color: #f0e6d4;
+  }
+  .card-note { font-size: 10.5px; color: #a8967a; margin-bottom: 9px; }
+  .card-btns { display: flex; gap: 6px; }
+  .btn {
+    font: inherit; font-size: 12px; padding: 5px 14px; border-radius: 6px;
+    border: 1px solid var(--line); background: #2a2a30; color: var(--text);
+    cursor: pointer;
+  }
+  .btn:hover { background: #33333a; }
+  .btn.run { background: #2f6a4e; border-color: #3d8462; color: #eafaf1; }
+  .btn.run:hover { background: #377a5a; }
+  .btn:focus-visible { outline: 2px solid #5a9fd4; outline-offset: 1px; }
+
+  /* ---------- status pill (shown when panel hidden) ---------- */
+  #pill {
+    position: fixed; left: 12px; bottom: 12px;
+    display: none; align-items: center; gap: 7px;
+    background: var(--bg-raise); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 12px 6px 10px;
+    font-size: 12px; cursor: pointer; z-index: 50;
+    box-shadow: 0 6px 20px rgba(0,0,0,.35);
+  }
+  body.panel-hidden #pill { display: flex; }
+  #pill .count { color: var(--amber); }
+
+  /* ---------- CENTER: a pretend chat, standing in for Arena ---------- */
+  #page { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar {
+    height: 44px; flex: 0 0 44px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 10px; padding: 0 14px;
+    font-size: 12.5px; color: var(--text-dim);
+  }
+  .topbar button {
+    font: inherit; background: none; border: 0; color: var(--text-dim);
+    cursor: pointer; padding: 4px 6px; border-radius: 5px;
+  }
+  .topbar button:hover { background: #232327; color: var(--text); }
+  .topbar .grow { flex: 1; }
+  .fake-note { font-size: 11px; color: var(--text-faint); }
+
+  .chat { flex: 1; overflow-y: auto; padding: 28px 0; }
+  .thread { max-width: 700px; margin: 0 auto; padding: 0 24px; display: grid; gap: 18px; }
+  .msg-user {
+    justify-self: end; max-width: 85%;
+    background: #2a2a33; border-radius: 12px 12px 3px 12px;
+    padding: 9px 13px; font-size: 13.5px;
+  }
+  .msg-ai { font-size: 13.5px; line-height: 1.6; color: #dcdce2; }
+  .msg-ai p { margin: 0 0 10px; }
+  .toolstrip {
+    display: flex; align-items: center; gap: 7px;
+    border: 1px solid var(--line); background: #1e1e23;
+    border-radius: 8px; padding: 7px 11px;
+    font-size: 11.5px; color: var(--text-dim); cursor: pointer;
+  }
+  .toolstrip:hover { border-color: #3d3d45; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+
+  .composer { padding: 10px 24px 22px; }
+  .composer-inner {
+    max-width: 700px; margin: 0 auto;
+    background: #1e1e23; border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px;
+    font-size: 13px; color: var(--text-faint);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .composer-inner .mode {
+    margin-left: auto; font-size: 11px; color: var(--text-dim);
+    border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px;
+  }
+  .toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(12px);
+    background: #2a2a30; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 14px; font-size: 12px; opacity: 0; transition: all .2s ease;
+    pointer-events: none; z-index: 60;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- ============ LEFT PANEL ============ -->
+<aside id="panel" aria-label="Doorstep">
+  <div class="panel-head">
+    <span class="brand">DOORSTEP</span>
+    <span class="status"><span class="dot working" id="dot"></span><span id="statusText">working</span></span>
+  </div>
+
+  <div class="grant" title="Switch or add a folder in the tray app on your PC">
+    <span class="ico">▢</span> @site <span class="chev">⌄</span>
+  </div>
+
+  <div class="tree" id="tree">
+    <div class="row t1"><span class="ico">▾</span><span class="file">▢</span><span class="name">src</span></div>
+    <div class="row t2"><span class="file">▤</span><span class="name">gallery.tsx</span><span class="mark changed" title="changed this turn"></span></div>
+    <div class="row t2"><span class="file">▤</span><span class="name">index.tsx</span><span class="mark changed" title="changed this turn"></span></div>
+    <div class="row t2"><span class="file">▤</span><span class="name">theme.css</span></div>
+    <div class="row t1"><span class="ico">▸</span><span class="file">▢</span><span class="name">public</span></div>
+    <div class="row t1 dim"><span class="file">▤</span><span class="name">package.json</span></div>
+    <div class="row t1"><span class="file">▢</span><span class="name">assets</span><span class="mark locked" title="outside the grant — needs a click">🔒</span></div>
+  </div>
+
+  <div id="card" hidden>
+    <div class="card-kicker"><span class="dot waiting" style="width:6px;height:6px"></span> RUN THIS?</div>
+    <div class="card-cmd" id="cardCmd">move assets/*.png assets/img/</div>
+    <div class="card-note" id="cardNote">inside @site · requested by this session</div>
+    <div class="card-btns">
+      <button class="btn run" id="btnRun">Run</button>
+      <button class="btn" id="btnSkip">Skip</button>
+    </div>
+  </div>
+
+  <div class="foot">
+    <button class="undo" id="btnUndo" disabled>⟲ Undo last turn</button>
+    <div class="visited" id="visited">looked in Downloads, Pictures</div>
+  </div>
+</aside>
+
+<!-- ============ CENTER: stand-in for Arena ============ -->
+<main id="page">
+  <div class="topbar">
+    <button id="btnSidebar" title="Closes/opens Arena's sidebar (simulated)">▤</button>
+    <span>FaceBox 128 GB gold — chat</span>
+    <span class="grow"></span>
+    <span class="fake-note">this middle column is a stand-in for Arena</span>
+  </div>
+
+  <div class="chat">
+    <div class="thread">
+      <div class="msg-user">add lazy loading to the gallery</div>
+
+      <div class="msg-ai">
+        <p>I've updated the gallery component to use lazy loading with React's built-in pattern and an
+        Intersection Observer, so images only load as they come into view.</p>
+      </div>
+
+      <div class="toolstrip" id="toolstrip">› &nbsp;3 tool calls</div>
+
+      <div class="msg-ai"><p>Done. Two files changed.</p></div>
+    </div>
+  </div>
+
+  <div class="composer">
+    <div class="composer-inner">
+      What would you like to do?
+      <span class="mode">Agent ⌄</span>
+    </div>
+  </div>
+</main>
+
+<!-- ============ PILL (shown when panel hides) ============ -->
+<button id="pill">
+  <span class="dot waiting" id="pillDot"></span>
+  <span id="pillText">1 approval</span>
+</button>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const body = document.body;
+  const card = document.getElementById('card');
+  const btnRun = document.getElementById('btnRun');
+  const btnSkip = document.getElementById('btnSkip');
+  const btnUndo = document.getElementById('btnUndo');
+  const btnSidebar = document.getElementById('btnSidebar');
+  const pill = document.getElementById('pill');
+  const pillDot = document.getElementById('pillDot');
+  const pillText = document.getElementById('pillText');
+  const dot = document.getElementById('dot');
+  const statusText = document.getElementById('statusText');
+  const visited = document.getElementById('visited');
+  const toastEl = document.getElementById('toast');
+
+  let queue = [
+    { cmd: 'move assets/*.png assets/img/', note: 'inside @site · requested by this session' }
+  ];
+  let running = false;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  function setStatus(state, text) {
+    dot.className = 'dot ' + state;
+    statusText.textContent = text;
+    pillDot.className = 'dot ' + state;
+    if (state === 'working') { pillText.textContent = 'working'; }
+    else if (state === 'waiting') { pillText.textContent = queue.length + ' approval' + (queue.length > 1 ? 's' : ''); }
+    else { pillText.textContent = '@site'; }
+  }
+
+  function render() {
+    if (running) {
+      card.hidden = true;
+      setStatus('working', 'working');
+      return;
+    }
+    if (queue.length) {
+      document.getElementById('cardCmd').textContent = queue[0].cmd;
+      document.getElementById('cardNote').textContent = queue[0].note;
+      card.hidden = false;
+      setStatus('waiting', queue.length > 1 ? queue.length + ' waiting' : 'waiting');
+    } else {
+      card.hidden = true;
+      setStatus('idle', 'idle');
+    }
+  }
+
+  function finish(approved) {
+    const item = queue.shift();
+    running = true;
+    render();
+    setTimeout(function () {
+      running = false;
+      if (approved) {
+        btnUndo.disabled = false;
+        visited.textContent = 'moved 4 files · looked in Downloads, Pictures';
+        toast('Moved 4 files into assets/img');
+      } else {
+        visited.textContent = 'skipped · looked in Downloads, Pictures';
+        toast('Skipped — told the agent');
+      }
+      render();
+    }, 1400);
+  }
+
+  btnRun.addEventListener('click', () => finish(true));
+  btnSkip.addEventListener('click', () => finish(false));
+
+  btnUndo.addEventListener('click', function () {
+    if (btnUndo.disabled) return;
+    btnUndo.disabled = true;
+    visited.textContent = 'reverted the last turn';
+    toast('Undone — files restored');
+  });
+
+  // Simulate Arena's sidebar opening: our panel yields entirely.
+  btnSidebar.addEventListener('click', function () {
+    body.classList.toggle('panel-hidden');
+  });
+
+  // The pill opens the panel over the top, even while hidden.
+  pill.addEventListener('click', function () {
+    body.classList.remove('panel-hidden');
+  });
+
+  // Keyboard: Alt+Shift+D toggles.
+  document.addEventListener('keydown', function (e) {
+    if (e.altKey && e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+      body.classList.toggle('panel-hidden');
+    }
+  });
+
+  // Start in the interesting state: one approval waiting.
+  render();
+})();
+</script>
+</body>
+</html>

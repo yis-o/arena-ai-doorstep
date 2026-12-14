@@ -1,0 +1,24 @@
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Node (future extension/daemon work)
+node_modules/
+dist/
+build/
+*.log
+
+# Rust (future daemon work)
+target/
+
+# Local secrets and config — never commit a real grant table
+config.local.json
+*.local.json
+.env
+.env.*
