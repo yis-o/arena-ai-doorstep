@@ -716,6 +716,54 @@
       });
     }
 
+    /* The trace, in one line: what the adapter did, in what order, and whether
+     * the tab was hidden at the time. This is the only way a background-tab run
+     * can be checked after the fact instead of remembered. */
+    var traceBtn = root.getElementById('dzTrace');
+    if (traceBtn) {
+      traceBtn.addEventListener('click', function () {
+        var tr = null;
+        try { tr = window.DoorstepChat.trace(); } catch (e) { tr = { error: String(e) }; }
+        var text = JSON.stringify(tr, null, 2);
+        var done = function () {
+          traceBtn.textContent = 'Copied ✓';
+          setTimeout(function () { traceBtn.textContent = 'Copy trace'; }, 1500);
+        };
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(text).then(done, function () { console.log(text); done(); });
+        } else { console.log(text); done(); }
+        console.log('[doorstep] trace:\n' + text);
+        paintTrace();
+      });
+    }
+
+    /* Live, so a run can be watched without copying anything: the count of
+     * events that happened while the tab was hidden is the whole question. */
+    function paintTrace() {
+      var box = root.getElementById('dzTraceBox');
+      if (!box) return;
+      var tr;
+      try { tr = window.DoorstepChat.trace(); } catch (e) { return; }
+      var last = tr.events.length ? tr.events[tr.events.length - 1] : null;
+      box.innerHTML = '';
+      box.appendChild(chatRow('tab', tr.visibility, tr.visibility === 'hidden' ? 'bad' : 'ok'));
+      box.appendChild(chatRow('hidden events',
+        tr.hiddenEvents + ' of ' + tr.ofEvents,
+        tr.hiddenEvents > 0 ? 'ok' : ''));
+      box.appendChild(chatRow('observer', tr.observing ? 'on' : 'off', tr.observing ? 'ok' : 'bad'));
+      box.appendChild(chatRow('loop',
+        tr.follow.loop ? ('round ' + (tr.follow.step + 1) + ' of ' + tr.follow.of +
+                          (tr.follow.queued ? ' · sending' : ' · waiting')) : 'idle'));
+      if (last) {
+        box.appendChild(chatRow('last event',
+          last.t + ' ' + last.kind + (last.result ? ' · ' + last.result : '') +
+          (last.vis === 'hidden' ? ' · while hidden' : ''),
+          last.vis === 'hidden' ? 'ok' : ''));
+      }
+    }
+    setInterval(paintTrace, 1000);
+    paintTrace();
+
     copyBtn.addEventListener('click', function () {
       var text = JSON.stringify(buildReport(), null, 2);
       var done = function () { copyBtn.textContent = 'Copied ✓'; setTimeout(function () { copyBtn.textContent = 'Copy report'; }, 1500); };
@@ -870,6 +918,7 @@
       chat: function () { return window.DoorstepChat.probe(); },
       dismissFeedback: function () { return window.DoorstepMeasure.dismissFeedback(); },
       report: function () { return buildReport(); },
+      trace: function () { return window.DoorstepChat.trace(); },
       arm: function () { return window.DoorstepChat.arm(); },
       disarm: function () { return window.DoorstepChat.disarm(); }
     };

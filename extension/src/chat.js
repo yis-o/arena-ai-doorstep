@@ -562,7 +562,17 @@
   var lastDesc = '';
 
   function note(kind, extra) {
-    var e = { t: new Date().toISOString().slice(11, 19), kind: kind };
+    /* Every event records whether the tab was hidden when it happened.
+     *
+     * Without this the background-tab claim is unfalsifiable after the fact: a
+     * reply reported at 14:03:22 says nothing about whether you were looking at
+     * it. Reported, not inferred — 'hidden' is the page's own answer, and it is
+     * the only thing that turns "seems to work" into evidence. */
+    var e = {
+      t: new Date().toISOString().slice(11, 19),
+      kind: kind,
+      vis: hidden() ? 'hidden' : 'visible'
+    };
     for (var k in extra) if (extra.hasOwnProperty(k)) e[k] = extra[k];
     events.push(e);
     if (events.length > 30) events.shift();
@@ -840,7 +850,14 @@
    * visible tab actually gets. Nothing should have to wait for the next poll. */
   function onVisibility() {
     if (!auto) return;
-    if (hidden()) return;
+    /* Retune before deciding anything: startAuto() picks its interval from the
+     * visibility at the moment it ran, so a page that loaded in a background tab
+     * would otherwise keep the slow net for the rest of the session. */
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = setInterval(autoTick, hidden() ? POLL_MS_HIDDEN : POLL_MS);
+    }
+    if (hidden()) { note('visibility', { result: 'hidden' }); return; }
     note('visibility', { result: 'visible' });
     queueTick();
   }
@@ -960,6 +977,27 @@
     },
     isArmed: function () { return armed; },
     events: function () { return events.slice(); },
+    /* One call, one line, enough for someone else to judge: what happened, in
+     * what order, and whether the tab was hidden at the time. `hidden` is a
+     * count, so a trace with hidden > 0 is positive evidence that work continued
+     * while the window was elsewhere. */
+    trace: function () {
+      var ev = events.slice();
+      var hid = 0;
+      for (var i = 0; i < ev.length; i++) if (ev[i].vis === 'hidden') hid++;
+      return {
+        now: new Date().toISOString().slice(11, 19),
+        visibility: hidden() ? 'hidden' : 'visible',
+        observing: !!observer,
+        hiddenEvents: hid,
+        ofEvents: ev.length,
+        follow: {
+          queued: !!follow.text, loop: follow.loop, step: follow.step,
+          of: follow.max, sent: follow.sent, reason: follow.reason
+        },
+        events: ev
+      };
+    },
     tracking: function () {
       return { candidates: stats.candidates, reports: stats.reports, desc: stats.lastDesc };
     },
