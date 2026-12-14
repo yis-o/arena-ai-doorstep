@@ -23,6 +23,7 @@ and gives the agent hands on the machine you're actually sitting at.
 
 | If you want… | Read |
 |---|---|
+| **To take over the code — human or AI** | [`MASTER-PROMPT.md`](MASTER-PROMPT.md) — everything in one file |
 | The 60-second version | [`docs/pitch.md`](docs/pitch.md) |
 | **What's decided and why** | [`docs/decisions.md`](docs/decisions.md) — the single source of truth |
 | **What to build, in what order** | [`docs/spec/README.md`](docs/spec/README.md) |

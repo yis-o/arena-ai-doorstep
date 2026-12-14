@@ -2,6 +2,9 @@
 
 What to build, for whoever builds it. Written to be followed, not admired.
 
+**Starting from nowhere? Read [`../../MASTER-PROMPT.md`](../../MASTER-PROMPT.md) first** — it is these documents
+plus the decisions, the traps and the adapter's hard-won details in one pass, written for an AI taking over.
+
 | File | What's in it |
 |---|---|
 | [`01-architecture.md`](01-architecture.md) | The pieces, how they connect, what runs where |
