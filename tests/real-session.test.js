@@ -85,7 +85,17 @@ check('reasoning is excluded by colour', v65keep.every(p => p.want === 'reply'),
 check('both real answers survive', v65keep.length === 2);
 check('the newest answer is last', /1:3–4/.test(v65keep[v65keep.length-1].starts));
 check('fadedness is implemented', /function isFaded/.test(measure));
-check('faded is a penalty, not a hard drop', /__dzFaded\) score -= 40/.test(measure));
+/* Stale since v0.6.10: the penalty was -40 and became -60 when the faded anchor
+ * was re-pointed at the page's own text colour. Both the penalty and the
+ * all-candidates-faded escape hatch are still there; only the number moved.
+ * Asserting an exact constant is the weakness of this test — the behaviour is
+ * "faded scores worse, and a fully-faded page disables the signal". */
+check('faded is penalised', /__dzFaded\) score -= 60/.test(measure));
+check('faded alone does not disqualify, the filter decides', /good\.filter\(function \(e\) \{ return !e\.__dzFaded/.test(measure));
 check('a fully-faded page disables the signal', /faded === good\.length/.test(measure));
-check('reports need a plausible lifetime', /MIN_STABLE_MS/.test(chat));
-check('a too-fast settle is recorded, not silent', /too fast to be a reply/.test(chat));
+/* Also stale: "was it quiet long enough" became "did we watch it grow" in
+ * v0.6.11, because a 488-char answer that streamed for 1.9 s missed a 2 s floor
+ * by 59 ms while a prompt sitting there for a minute would have passed. */
+check('settle-time lifetime floor is still defined', /MIN_STABLE_MS/.test(chat));
+check('text already finished when first seen is skipped, and recorded',
+      /was already finished when seen/.test(chat));

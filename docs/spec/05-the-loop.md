@@ -14,6 +14,36 @@ what it needs, and each answer comes back as the next thing it reads.
 
 ---
 
+## The loop must not need you
+
+**Correction, from the user:** the loop "is supposed to simulate how an agent
+works multistep, so no human input is required (just like Claude Code — you give
+it a task, it does it for you)."
+
+The walkthrough below pauses for a click at turn 5. That pause is an **approval
+of a write**, not a step in the loop. Nothing else may stop the chain:
+
+| Needs you | Does not need you |
+|---|---|
+| approving a write or a command (`move`, `delete`, `exec`, `apply` outside `@site`) | every read, search, list, propose |
+| deciding to stop | the next turn in the chain |
+| being at the keyboard | the chain continuing while you are in another window |
+
+So the default experience is: **type the task, walk away, come back to a
+finished job and a receipt.** A chain that needs a click every turn is a chain
+that has been designed wrong.
+
+**This has a hard technical requirement.** Browsers throttle timers in
+background tabs, and the adapter is a polling loop — so before 0.9.0 the chain
+would have stalled the moment you switched windows, and looked perfectly healthy
+whenever you looked back. Detection now runs on a `MutationObserver` (not
+throttled) with polling as a slow safety net.
+
+**The open question that follows from this:** should approvals block the chain, or
+queue? Blocking is honest — the job is genuinely waiting on you. Queueing means
+the job keeps running read-only work while the write waits, which is faster but
+much harder to reason about. Not decided.
+
 ## Why it is not "the agent writes prompts to itself"
 
 That framing suggests the loop is **agent → agent**, and invites the failure mode

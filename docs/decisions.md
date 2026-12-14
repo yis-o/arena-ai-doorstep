@@ -172,3 +172,42 @@ that the page behaves the way the fixture does.
 **Why.** For six releases the fixtures all passed while the live page failed. The remedy that finally worked was
 `Copy page snapshot`: make the page describe itself, in text, so the structure does not have to be inferred from a
 symptom or a pasted fragment.
+
+---
+
+## 22. The chain runs without a human, and the browser must not stop it
+
+**Decision.** The loop does not require input per step. You give a task once; the
+chain continues on its own until it is finished or blocked on an approval. Reads,
+searches, listings and proposals never wait for a person.
+
+**Why.** The point is to simulate multi-step agent work, in the way Claude Code
+works: you hand over a task, it carries it out. A chain that needs a click every
+turn is a chat with extra steps.
+
+**The technical consequence.** Browsers throttle `setInterval` in background tabs
+— down to ~1 s, and effectively to nothing in a heavily throttled tab. Until
+v0.9.0 the adapter was pure polling, so a chain would have stalled the instant the
+window lost focus, and looked completely healthy whenever it was being watched.
+Detection now runs on a `MutationObserver` with polling as a slow safety net, and
+returning to the tab forces an immediate tick.
+
+**Approvals still block.** A write still waits for a click; that is the chain
+waiting on a person, not a step needing one. Whether it should block or queue is
+an open question (`spec/05-the-loop.md`).
+
+---
+
+## 23. A panel may not display state it does not have
+
+**Decision.** The approval card starts hidden. The status pill says `watching`, not
+`1 approval`. Nothing on the panel claims a pending request unless one exists.
+
+**Why.** Both were hard-coded demo markup left in after the layout was finished,
+and both were taken as real: the user reported that the Run/Skip card "reappears
+on every F5" and inferred the extension resets its state on reload. Nothing was
+resetting; the card had never reflected state at all.
+
+A reload cannot restore a request that never existed — which is the tell. The card
+is now shown only when something is genuinely waiting, and the placeholder is
+labelled `EXAMPLE` with its buttons disabled.

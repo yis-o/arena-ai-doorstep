@@ -276,11 +276,15 @@
       '  <div class="row t1 dim"><span class="file">▤</span><span class="name">package.json</span></div>',
       '  <div class="row t1"><span class="file">▢</span><span class="name">assets</span><span class="mark locked">🔒</span></div>',
       '</div>',
-      '<div class="card" id="dzCard">',
-      '  <div class="kicker"><span class="dot waiting" style="width:5px;height:5px"></span> RUN THIS?</div>',
+      /* Nothing is connected, so nothing can be pending. This card used to say
+       * RUN THIS? and offer Run/Skip, which looked like a live approval and came
+       * back on every page load — a page reload cannot "restore" a request that
+       * never existed. It is a preview of the card's shape, and it says so. */
+      '<div class="card" id="dzCard" hidden>',
+      '  <div class="kicker"><span class="dot idle" style="width:5px;height:5px"></span> EXAMPLE</div>',
       '  <div class="cmd">move assets/*.png assets/img/</div>',
-      '  <div class="note">inside @site · requested by this session</div>',
-      '  <div class="btns"><button class="btn run" id="dzRun">Run</button><button class="btn" id="dzSkip">Skip</button></div>',
+      '  <div class="note">what an approval will look like · nothing is connected</div>',
+      '  <div class="btns"><button class="btn run" id="dzRun" disabled>Run</button><button class="btn" id="dzSkip" disabled>Skip</button></div>',
       '</div>',
       '<div class="chat" id="dzChat">',
       '  <div class="chat-head">',
@@ -308,7 +312,7 @@
     pill.className = 'pill';
     pill.id = 'dzPill';
     pill.innerHTML = '<span class="dot waiting" id="dzPillDot"></span>' +
-                     '<span class="txt" id="dzPillText">1 approval</span>' +
+                     '<span class="txt" id="dzPillText">watching</span>' +
                      '<span class="sub" id="dzPillWhere">@site</span>';
 
     var bubble = document.createElement('div');

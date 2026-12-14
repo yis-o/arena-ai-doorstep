@@ -787,14 +787,78 @@
     });
   }
 
+  /* Detection must not depend on a timer.
+   *
+   * Chrome throttles setInterval in background tabs — 150 ms becomes 1 s, and in
+   * a heavily throttled tab it can be as good as stopped. A chat answer that
+   * lands while you are in another window would then sit unread for minutes, and
+   * if the loop is waiting on it, the chain simply halts. It looks perfectly
+   * healthy while you are watching, which is the worst kind of bug.
+   *
+   * A MutationObserver is not throttled the same way: it fires when the DOM
+   * changes, regardless of focus. Polling stays as a slow safety net for changes
+   * an observer cannot see (visibility, layout, attributes we do not watch).
+   */
+  var POLL_MS_HIDDEN = 1500;   // slower net when the tab is in the background
+  var observer = null;
+  var tickQueued = false;
+
+  function hidden() {
+    try { return document.visibilityState === 'hidden'; } catch (e) { return false; }
+  }
+
+  /* One tick at most per frame-ish window, however many mutations arrive. */
+  function queueTick() {
+    if (tickQueued) return;
+    tickQueued = true;
+    setTimeout(function () {
+      tickQueued = false;
+      try { autoTick(); } catch (e) { /* one bad tick must not kill the observer */ }
+    }, 60);
+  }
+
+  function startObserver() {
+    if (observer) return;
+    var root = document.querySelector('[role="log"]') ||
+               document.querySelector('[data-perf-target="transcript"]') ||
+               document.body;
+    try {
+      observer = new MutationObserver(queueTick);
+      observer.observe(root, {
+        childList: true, subtree: true, characterData: true
+      });
+    } catch (e) { observer = null; }
+  }
+
+  function stopObserver() {
+    if (!observer) return;
+    try { observer.disconnect(); } catch (e) {}
+    observer = null;
+  }
+
+  /* Returning to the tab: tick immediately, and re-arm the timer at the speed a
+   * visible tab actually gets. Nothing should have to wait for the next poll. */
+  function onVisibility() {
+    if (!auto) return;
+    if (hidden()) return;
+    note('visibility', { result: 'visible' });
+    queueTick();
+  }
+
   function startAuto() {
     if (autoTimer) return;
-    autoTimer = setInterval(autoTick, POLL_MS);
+    startObserver();
+    autoTimer = setInterval(autoTick, hidden() ? POLL_MS_HIDDEN : POLL_MS);
   }
 
   function stopAuto() {
     if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    stopObserver();
   }
+
+  try {
+    document.addEventListener('visibilitychange', onVisibility);
+  } catch (e) { /* no document: nothing to observe */ }
 
   global.DoorstepChat = {
     setAuto: function (on) {
@@ -871,7 +935,9 @@
         sinceLastReport: stats.lastAt ? Math.round((Date.now() - stats.lastAt) / 1000) : null,
         settleFor: settle.since ? Math.round((Date.now() - settle.since)) : null,
       seenChanges: settle.changes,
-      cardsClosed: dismissed
+      cardsClosed: dismissed,
+      observing: !!observer,
+      visibility: hidden() ? 'hidden' : 'visible'
       };
     },
     /* Arming must not report history. Everything already on screen when the
