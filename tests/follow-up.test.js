@@ -21,7 +21,14 @@ const check = (n, ok, e) => { if (!ok) fail++; console.log((ok?'PASS':'FAIL'), n
 
 check('a follow-up is queued by name', /followOnce: function \(text, onDone\)/.test(chat));
 check('it is one shot', /follow\.text = null;\s*\/\/ one shot: never resend/.test(chat));
-check('it fires only after a reply is reported', /if \(follow\.text\) attemptFollowUp\(\);/.test(chat));
+/* Was: "it fires only after a reply is reported" — asserted the call sat at the
+ * end of the tick, which is exactly the bug. It meant a FAILED send was only
+ * retried when a reply arrived, and the only reply that could arrive was the one
+ * the failed send was supposed to deliver. The live trace showed a queue waiting
+ * 40 s on that. The queue is now pumped from the top of every tick, on a clock. */
+check('it is pumped on every tick, not only after a report',
+      /stats\.polls\+\+;[\s\S]{0,400}if \(follow\.text\) pump\(\)/.test(chat));
+check('and the pump is rate-limited rather than instant', /RETRY_GAP_MS/.test(chat));
 check('it waits for a composer rather than failing', /follow\.reason = 'WAITING_FOR_COMPOSER'/.test(chat));
 check('it gives up with a reason', /follow\.reason = 'NO_COMPOSER'/.test(chat));
 check('it can be cancelled', /cancelFollowUp: function \(\)/.test(chat));

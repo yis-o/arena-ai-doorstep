@@ -18,15 +18,21 @@ check('a loop is a follow-up with steps', /followLoop: function \(text, steps\)/
 check('the step count is bounded', /Math\.max\(1, Math\.min\(20, Number\(steps\)/.test(chat));
 check('queueing a loop is logged', /note\('loop', \{ result: 'armed'/.test(chat));
 
-const afterSend = chat.split("if (res.ok) {")[1].split("} else {")[0];
+/* The round bookkeeping moved into confirmedSent() in 0.9.2, so that "our text
+ * is in the transcript" is recorded in exactly one place whether the send was
+ * watched landing or found later. Slice on the function, not on the old inline
+ * shape — a test that reads a call site breaks when the code is factored, and
+ * says nothing about whether the behaviour survived. */
+const afterSend = chat.split('function confirmedSent(')[1].split('function attemptFollowUp(')[0];
 check('a round is only counted after a verified send',
       /follow\.step\+\+/.test(afterSend));
 check('the next round is re-queued', /follow\.text = text;/.test(afterSend));
 check('the retry budget is reset per round', /follow\.tries = 0;/.test(afterSend));
 check('it stops at the limit', /follow\.step < follow\.max/.test(afterSend));
 check('finishing is announced', /note\('loop', \{ result: 'done', sent: follow\.sent \}\)/.test(chat));
-check('a failed send is not a round', !/follow\.step\+\+/.test(
-      chat.split("reason: 'SEND_FAILED'")[0].split("if (res.ok)")[0]));
+/* A failed send must reach the failure branch, which never touches follow.step. */
+const failurePath = chat.split("follow.reason = res.reason || 'SEND_FAILED'")[0].split('function attemptFollowUp(')[1];
+check('a failed send is not a round', !/follow\.step\+\+/.test(failurePath));
 
 check('the loop can be stopped', /follow\.loop = false; follow\.reason = 'CANCELLED'/.test(chat));
 check('progress is published for the panel', /dispatchEvent\(new CustomEvent\('doorstep:loop'/.test(chat));

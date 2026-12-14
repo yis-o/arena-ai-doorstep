@@ -103,3 +103,86 @@ one situation it was bought for: you gave it a task and went to do something els
 that survives throttling. 0.9.1 added the trace because a fix nobody can check is
 a fix that gets taken on faith, and this project has been burned by exactly that
 twice.
+
+---
+
+# Run 1 — 2026-12-14 06:16–06:19, on 0.9.1
+
+**Result: inconclusive for the question asked, and it found a serious defect on
+the way.**
+
+## What the trace proves
+
+```
+06:18:24  visibility hidden
+06:18:41  report   12 chars                    HIDDEN   <- a reply noticed while away
+06:18:59  visibility visible                            <- the user came back
+06:19:01  send     COMPOSER_CLEARED_UNPROVEN   visible
+06:19:01  follow-up "retrying" (tries 1)       visible
+06:19:01  visibility hidden
+06:19:06  candidate turn#01a27334             HIDDEN
+06:19:07  report   12 chars "FOLLOW-UP OK"    HIDDEN   <- a reply arrived while away
+06:19:38  visibility visible                            <- nothing happens
+06:19:45  trace shows sent: 0, reason: CANCELLED
+```
+
+**Detection in a background tab works.** Two replies were noticed, read and
+reported while `visibilityState` was `hidden`, 16 and 6 seconds after the tab lost
+focus. That is the claim 0.9.0 was built for, and it holds.
+
+**The chain still did not run, for a different reason.** No send ever happened
+while hidden, so this run says nothing about whether a *send* works in a
+background tab. The one send attempt happened at 06:18:59, one second after the
+tab became visible again.
+
+## The defect that stopped it
+
+The send at 06:19:00 emptied the composer, but no new user turn carrying our text
+was seen within 1200 ms, so it was reported `COMPOSER_CLEARED_UNPROVEN` and
+queued for retry. Then:
+
+- `attemptFollowUp()` was only called at the **end** of `autoTick`, after a new
+  reply had been reported;
+- the reply to that message arrived at 06:19:06 and was read — but a report never
+  fires twice for the same message;
+- so the retry waited for a second reply that could only arrive if the retry had
+  sent something.
+
+The queue stalled on its own failure. The code comment said "the next tick
+retries"; the next tick reached that line only when a report happened, which is
+the one thing that could not happen again.
+
+**It also appears the message went out anyway.** The reply at 06:19:06 answers
+*"Doorstep loop test. Reply with exactly: FOLLOW-UP OK"* — the text of the send
+reported as unproven. So `COMPOSER_CLEARED_UNPROVEN` was wrong: the send worked,
+and the transcript rendered slower than the 1200 ms window.
+
+That makes the retry dangerous as well as useless. Retrying a message that already
+went out produces a duplicate turn. This session's transcript already contains
+repeated identical prompts and follow-up-looking replies from before v0.8.6:
+duplicate sends are not hypothetical here.
+
+## Fixed in 0.9.2
+
+1. **The queue is pumped from the top of every tick**, before any early return —
+   no reply node, no composer, unknown page. Driven by `RETRY_GAP_MS` (3 s), not
+   by an unrelated event.
+2. **`SEND_VERIFY_MS` 1200 → 2200**, and a last look for the matching turn before
+   declaring a send unproven.
+3. **Before any retry, check whether a previous attempt already landed**
+   (`matchNewUserTurn(follow.mark, text)`). The queue remembers where the
+   transcript started, so history cannot be mistaken for our delivery.
+4. **Round bookkeeping lives in one function** (`confirmedSent`), reached by every
+   path that concludes "our text is in the transcript" — watched live, or found
+   afterwards. Two copies of that logic is how `sent` and `step` drift apart.
+
+## What run 2 needs to answer
+
+The same procedure, but the question is now narrower and the answer has to be a
+`send` event with `"vis": "hidden"` **and** `"confirmed": "user turn"`. Run 1
+proved reading works in the background; it did not prove sending does.
+
+One practical note from run 1: the tab came back to visible at 06:18:59, which is
+why the only send attempt was not a background one. Staying away through the first
+send is worth doing deliberately — the send happens about 20 seconds after the
+reply, not immediately.

@@ -390,7 +390,7 @@
    * v0.7.6 checked the composer on the very next line. Sending is a React round
    * trip; the DOM is not updated yet, so that check could only ever fail (or,
    * worse, pass for the wrong reason). Poll for up to a second. */
-  var SEND_VERIFY_MS = 1200;
+  var SEND_VERIFY_MS = 2200;   // was 1200 — shorter than a slow render
   var SEND_VERIFY_STEP = 60;
   var TYPE_SETTLE_MS = 1200;
 
@@ -486,6 +486,14 @@
       });
       if (!sent.ok) { onDone({ ok: false, reason: sent.reason }); return; }
 
+      /* An unproven send is ambiguous, not wrong: the message very often DID go
+       * out and the transcript just updated slower than this window. Treating it
+       * as a failure to retry is what produced duplicate sends.
+       *
+       * So on uncertainty, check whether a turn carrying our text appeared at
+       * ANY point before retrying, and give the page longer to show it: 1200 ms
+       * was shorter than a single slow render. A long timeout costs nothing when
+       * the answer is usually 'it worked'. */
       var waited = 0;
       (function verify() {
         /* A new user turn carrying our text is proof. An empty composer is only
@@ -498,6 +506,16 @@
         }
         waited += SEND_VERIFY_STEP;
         if (waited >= SEND_VERIFY_MS) {
+          /* Last chance before calling it unproven: did a matching turn appear
+           * at any point since the press? matchNewUserTurn() counts from the
+           * moment of the press, so this is the same question asked once more —
+           * and the answer is often yes by now. */
+          var late = matchNewUserTurn(sent.mark, text);
+          if (late) {
+            note('send', { via: sent.via, confirmed: 'user turn', ms: waited, late: true });
+            onDone({ ok: true, via: sent.via, confirmed: 'turn' });
+            return;
+          }
           var empty = composerEmpty();
           note('send', {
             via: sent.via, confirmed: null, emptied: empty, ms: waited,
@@ -552,7 +570,10 @@
   function newFollow(text, extra) {
     var f = {
       text: String(text || ''), sent: 0, reason: null, tries: 0,
-      onDone: null, loop: false, step: 0, max: 1, startedAt: new Date().toISOString().slice(11, 19)
+      onDone: null, loop: false, step: 0, max: 1, startedAt: new Date().toISOString().slice(11, 19),
+      /* User turns that existed before this queue was armed. Everything from
+       * here on is ours or the model's, never history. */
+      mark: userTurnCount()
     };
     for (var k in extra || {}) if (extra.hasOwnProperty(k)) f[k] = extra[k];
     return f;
@@ -613,6 +634,11 @@
   function autoTick() {
     if (!armed || !auto) return;
     stats.polls++;
+
+    /* Before anything can return early. A queued send must not be blocked by a
+     * missing reply node, a missing composer, or an unrecognised page — all of
+     * which used to stop the tick before it reached the queue. */
+    if (follow.text) pump();
 
     /* Arena's feedback card blocks the composer after every reply. Clear it
      * before anything else wants to read or type. Closing it answers nothing —
@@ -714,7 +740,9 @@
 
     if (onReply) onReply({ ok: true, text: text, chars: text.length, auto: true });
 
-    if (follow.text) attemptFollowUp();
+    /* Deliberately NOT "if (follow.text) attemptFollowUp()" here. The queue is
+     * pumped from the top of the tick instead, so a queued send does not depend
+     * on a reply arriving — the failure mode that stalled this loop. */
   }
 
   /* Try to send the queued follow-up. The composer can be missing — Arena's
@@ -723,10 +751,72 @@
   var sending = false;
   var lastPm = null;          // was ProseMirror reachable on the last insert?
 
+  /* A retry has to be driven by something that keeps happening.
+   *
+   * attemptFollowUp() was only ever called from autoTick *after a new reply was
+   * reported*. So a send that failed left its queue waiting for a reply that
+   * could only arrive if the send had worked. Reported from the live page: one
+   * unproven send at 06:19:01, the reply it was supposed to deliver arrived at
+   * 06:19:06 and was read, and nothing happened for the next 40 seconds.
+   *
+   * The comment said "the next tick retries". The next tick did reach
+   * attemptFollowUp() only when a report happened, and no report happens twice
+   * for the same message, so in practice a failed send waited forever.
+   *
+   * A retry gap also matters on its own: retrying instantly puts the same text
+   * back into the same editor within milliseconds, which is how you get the
+   * duplicate turns this session already produced. So: driven by the tick,
+   * spaced out, and capped. */
+  var RETRY_GAP_MS = 3000;
+  var _lastAttemptAt = 0;
+
+  /* Called on every tick, whatever else happened. Cheap when idle. */
+  function pump() {
+    if (!follow.text) return;
+    if (sending) return;
+    if (Date.now() - _lastAttemptAt < RETRY_GAP_MS) return;
+    _lastAttemptAt = Date.now();
+    attemptFollowUp();
+  }
+
+  /* A delivery is a delivery whether we watched it land or found it later.
+   * Every path that concludes "our text is in the transcript" comes here, so the
+   * round bookkeeping cannot be duplicated in two places and drift. */
+  function confirmedSent(text, via) {
+    follow.text = null;                   // one shot: never resend
+    follow.sent++;
+    follow.reason = 'SENT';
+    note('follow-up', { result: 'SENT', via: via, chars: text.length });
+    if (follow.loop) {
+      follow.step++;
+      if (follow.step < follow.max) {
+        follow.text = text;
+        follow.tries = 0;
+        note('loop', { result: 'waiting', step: follow.step + 1, of: follow.max, sent: follow.sent });
+      } else {
+        follow.loop = false;
+        note('loop', { result: 'done', sent: follow.sent });
+      }
+    }
+    if (follow.onDone) follow.onDone({ ok: true, reason: 'SENT', via: via });
+  }
+
   function attemptFollowUp() {
     var text = follow.text;
     if (!text) return;
     if (sending) return;                  // a send is still being verified
+
+    /* Before sending again, ask whether a previous attempt already landed.
+     *
+     * This is the duplicate-turn guard. A send reported as unproven may have
+     * arrived anyway, one render later — and the trace from the live page shows
+     * exactly that shape. Sending again would then produce a second identical
+     * user turn, which the model reads as the same instruction twice. */
+    if (matchNewUserTurn(follow.mark, text)) {
+      note('follow-up', { result: 'already delivered', via: 'turn seen later' });
+      confirmedSent(text, 'turn seen later');
+      return;
+    }
 
     var m = global.DoorstepMeasure.measure();
     if (!m.composerEl) {
@@ -768,29 +858,9 @@
         return;
       }
 
+      if (res.ok) { confirmedSent(text, res.via); return; }
       follow.text = null;                 // one shot: never resend
-      if (res.ok) {
-        follow.sent++;
-        follow.reason = 'SENT';
-        /* Chain-prompting: our prompt is out. Wait for the answer to it, then
-         * send the next link. The round counter only advances on a verified
-         * send, so a failed attempt cannot buy another round. */
-        if (follow.loop) {
-          follow.step++;
-          if (follow.step < follow.max) {
-            follow.text = text;
-            follow.tries = 0;
-            note('loop', {
-              result: 'waiting', step: follow.step + 1, of: follow.max, sent: follow.sent
-            });
-          } else {
-            follow.loop = false;
-            note('loop', { result: 'done', sent: follow.sent });
-          }
-        }
-      } else {
-        follow.reason = res.reason || 'SEND_FAILED';
-      }
+      follow.reason = res.reason || 'SEND_FAILED';
       note('follow-up', { result: follow.reason, via: res.via, chars: text.length });
       log('follow-up', follow.reason, 'via', res.via);
       if (follow.onDone) follow.onDone({ ok: res.ok, reason: follow.reason, via: res.via });
