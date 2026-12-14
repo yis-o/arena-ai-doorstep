@@ -3,8 +3,11 @@
 Each one is usable on its own. Don't start the next until the previous is boring.
 
 **Progress:** M0 done. The chat adapter ("step 3a" in the README), which M1
-assumed, is also done — reading a reply and sending one are both verified, and a
-3-round chain runs unassisted. M1's remaining half is the daemon.
+assumed, is also done — see its own definition of done below. M1's remaining half
+is the daemon.
+
+The adapter had no "Done when" until now, which is how it reached three releases
+of looking finished while being unable to run in a background tab. It has one.
 
 ---
 
@@ -22,6 +25,33 @@ Panel hides when Arena's sidebar opens; status pill stays. Nothing else.
 
 **What could go wrong:** Arena re-renders and removes our node. Mounting under `body` + a `MutationObserver`
 re-attach is the fix; if that fails repeatedly, this milestone is where we find out, cheaply.
+
+---
+
+## M1a — The chat adapter (step 3a) ✅
+
+**Goal:** read what the model said, and put a message into the conversation
+without a human pasting it.
+
+**Build:** `chat.js` — find the transcript, read the last assistant message,
+find the composer, insert text, confirm the send, notice when a reply has
+finished arriving.
+
+**Done when:**
+- a reply is read whole — including one that streams for several seconds, and one
+  that arrives while the tab is in the background *(the latter was false until
+  v0.9.0: detection was a `setInterval`, which Chrome throttles to ~1 s or to
+  nothing in a background tab)*
+- a send is proven by **a new user turn whose text is ours**, not by an empty
+  composer *(v0.8.2 claimed a send that never happened; an empty composer is not
+  a send)*
+- an unarmed adapter is impossible — it runs whenever the panel does, because a
+  switched-off adapter is indistinguishable from a broken one
+- the panel never reports state it does not have *(v0.9.0: the fake Run/Skip
+  card and the "1 approval" pill)*
+
+**Not done when:** the tests are green. They are green against a DOM we invented;
+only a run on the live page counts (`decisions.md` #21).
 
 ---
 
