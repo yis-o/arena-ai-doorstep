@@ -8,6 +8,7 @@ What to build, for whoever builds it. Written to be followed, not admired.
 | [`02-protocol.md`](02-protocol.md) | The text protocol the model uses, and the messages between the pieces |
 | [`03-milestones.md`](03-milestones.md) | M0 → M3, what "done" means at each step |
 | [`04-open-questions.md`](04-open-questions.md) | What is still genuinely undecided |
+| [`05-the-loop.md`](05-the-loop.md) | The chain-prompting cycle, by example — **sketch, under discussion** |
 
 ## The shape, in six lines
 

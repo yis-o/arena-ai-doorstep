@@ -146,8 +146,10 @@ confirmed by #18.
 **Why.** A loop built on an unverified send counts its own retries as rounds and fires prompts at a composer that
 may never submit. The order matters: the round trip had to be proven before a chain of them was safe to build.
 
-**Scope.** `Loop: N` sends the *same* prompt each round — a fixed probe, so consecutive rounds can be compared. Feeding
-each answer forward into the next prompt is a separate design, deferred until there is a real task to apply it to.
+**Scope.** `Loop: N` sends the *same* prompt each round — a fixed probe, so consecutive rounds can be compared. The
+product loop is a different thing: the daemon answers each turn's request and injects the result, so the chain is
+*agent → machine → agent*, not *agent → agent*. Written up as a sketch in `spec/05-the-loop.md`, deliberately left
+open until a real task and real feedback exist to judge it against.
 
 ---
 

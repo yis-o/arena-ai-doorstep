@@ -29,6 +29,7 @@ and gives the agent hands on the machine you're actually sitting at.
 | The instruction the agent is given | [`prompts/agent-preamble.md`](prompts/agent-preamble.md) |
 | How it should look | [`DESIGN.md`](DESIGN.md) |
 | How the adapter got built | [`docs/research/06-step-3a-log.md`](docs/research/06-step-3a-log.md) |
+| How a session actually goes | [`docs/spec/05-the-loop.md`](docs/spec/05-the-loop.md) — sketch, by example |
 | The research trail | [`docs/research/`](docs/research/) — how we got here, including dead ends |
 
 ---

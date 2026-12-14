@@ -2,6 +2,9 @@
 
 Two protocols, easily confused. Keep them separate in the code.
 
+> **See also `05-the-loop.md`** — how these two are used together, with a worked
+> example. It is a sketch, not settled.
+
 - **A. The model protocol** — how the chat model asks for work. Plain text, inside the conversation.
 - **B. The wire protocol** — how extension and daemon exchange messages. JSON, never seen by the model.
 
